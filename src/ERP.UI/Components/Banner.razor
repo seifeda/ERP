@@ -1,0 +1,24 @@
+<div class="erp-banner erp-banner--@ToneClass" role="@(Tone == "danger" ? "alert" : "status")">
+  <Icon Name="@(Tone == "success" ? "check" : "alert")" Size="18" />
+  <div style="flex:1;">
+    @if (!string.IsNullOrWhiteSpace(Title))
+    {
+      <div style="font-weight:600;">@Title</div>
+    }
+    <div>@ChildContent</div>
+  </div>
+</div>
+
+@code {
+  [Parameter] public string Tone { get; set; } = "info"; // info | success | warning | danger
+  [Parameter] public string? Title { get; set; }
+  [Parameter] public RenderFragment? ChildContent { get; set; }
+
+  private string ToneClass => Tone switch
+  {
+    "success" => "success",
+    "warning" => "warning",
+    "danger" => "danger",
+    _ => "info"
+  };
+}

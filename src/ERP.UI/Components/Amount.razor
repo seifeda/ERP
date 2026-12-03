@@ -1,0 +1,8 @@
+<span class="tabular-nums @(Value < 0 ? "erp-amount--neg" : string.Empty)">
+  @Value.ToString("N2")@if (!string.IsNullOrWhiteSpace(Currency)) { <text> @Currency</text> }
+</span>
+
+@code {
+  [Parameter] public decimal Value { get; set; }
+  [Parameter] public string? Currency { get; set; }
+}

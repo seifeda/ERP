@@ -1,0 +1,206 @@
+@page "/finance/accounts"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Chart of Accounts — Ledger ERP</PageTitle>
+
+<PageHeader Title="Chart of accounts"
+            Description="General ledger accounts for this company. Summary accounts group balances; postable accounts accept journal lines.">
+  <Actions>
+    @if (_accounts is { Count: 0 })
+    {
+      <Button Variant="secondary" IconName="layers" Loading="_seeding" OnClick="SeedStandardAsync">
+        Load standard chart
+      </Button>
+    }
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="ToggleCreate">
+      @(_showCreate ? "Cancel" : "Add account")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Could not complete action">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New account">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Account code" For="acc-code" Hint="Numeric or alphanumeric, e.g. 1020">
+          <input id="acc-code" class="erp-input mono" @bind="_code" placeholder="1020" />
+        </FormField>
+        <FormField Label="Account name" For="acc-name">
+          <input id="acc-name" class="erp-input" @bind="_name" placeholder="Payroll Bank Account" />
+        </FormField>
+        <FormField Label="Type" For="acc-type">
+          <select id="acc-type" class="erp-select" @bind="_type">
+            @foreach (var t in Enum.GetValues<AccountType>())
+            {
+              <option value="@t">@t</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Currency" For="acc-curr">
+          <input id="acc-curr" class="erp-input mono" @bind="_currency" maxlength="3" />
+        </FormField>
+      </FieldGrid>
+
+      <label style="display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-md);">
+        <input type="checkbox" @bind="_isPostable" />
+        <span>Allow direct journal postings (uncheck for summary/header accounts)</span>
+      </label>
+
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAccountAsync">Save account</Button>
+        <Button Variant="secondary" OnClick="ToggleCreate">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Toolbar>
+  <div style="display:flex; align-items:center; gap:var(--space-2); flex:1; min-width:220px; max-width:360px;">
+    <input class="erp-input"
+           placeholder="Search by code or name..."
+           @bind="_search"
+           @bind:event="oninput"
+           @onkeyup="HandleSearchKeyUp" />
+  </div>
+  <div style="display:flex; align-items:center; gap:var(--space-2);">
+    <select class="erp-select" style="width:auto;" @bind="_filterType" @bind:after="LoadAsync">
+      <option value="">All account types</option>
+      @foreach (var t in Enum.GetValues<AccountType>())
+      {
+        <option value="@t">@t</option>
+      }
+    </select>
+    <Button Variant="secondary" Size="sm" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+  </div>
+</Toolbar>
+
+<Panel NoPadding="true">
+  <DataTable TItem="AccountDto"
+             Items="_accounts"
+             Loading="_loading"
+             EmptyTitle="No accounts yet"
+             EmptyDescription="Start with a standard 15-account chart or add your first general ledger account.">
+    <EmptyAction>
+      <Button Variant="primary" IconName="layers" Loading="_seeding" OnClick="SeedStandardAsync">
+        Load standard chart
+      </Button>
+    </EmptyAction>
+    <ChildContent>
+      <DataColumn TItem="AccountDto" Title="Code" SortBy="x => x.Code">
+        <span class="mono">@context.Code</span>
+      </DataColumn>
+      <DataColumn TItem="AccountDto" Title="Name" SortBy="x => x.Name">
+        <span style="font-weight:@(context.IsPostable ? "400" : "600")">@context.Name</span>
+      </DataColumn>
+      <DataColumn TItem="AccountDto" Title="Type" SortBy="x => x.Type">
+        <StatusBadge Tone="info" Label="@context.Type.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="AccountDto" Title="Currency">
+        <span class="mono">@context.Currency</span>
+      </DataColumn>
+      <DataColumn TItem="AccountDto" Title="Posting">
+        <StatusBadge Tone="@(context.IsPostable ? "neutral" : "warning")"
+                     Label="@(context.IsPostable ? "Postable" : "Summary")" />
+      </DataColumn>
+      <DataColumn TItem="AccountDto" Title="Status">
+        <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")"
+                     Label="@(context.IsActive ? "Active" : "Inactive")" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<AccountDto>? _accounts;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _saving;
+  private bool _seeding;
+  private string? _error;
+
+  private string? _search;
+  private AccountType? _filterType;
+
+  private string _code = string.Empty;
+  private string _name = string.Empty;
+  private AccountType _type = AccountType.Expense;
+  private string _currency = "USD";
+  private bool _isPostable = true;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    _error = null;
+    var res = await Sender.Send(new GetChartOfAccountsQuery(_search, _filterType));
+    if (res.IsSuccess)
+    {
+      _accounts = res.Value.ToList();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _loading = false;
+  }
+
+  private async Task HandleSearchKeyUp(KeyboardEventArgs e)
+  {
+    if (e.Key == "Enter")
+    {
+      await LoadAsync();
+    }
+  }
+
+  private void ToggleCreate()
+  {
+    _showCreate = !_showCreate;
+    _error = null;
+  }
+
+  private async Task CreateAccountAsync()
+  {
+    _saving = true;
+    _error = null;
+    var res = await Sender.Send(new CreateAccountCommand(_code, _name, _type, _currency, null, _isPostable));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Account created", $"{res.Value.Code} — {res.Value.Name}");
+      _code = string.Empty;
+      _name = string.Empty;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _saving = false;
+  }
+
+  private async Task SeedStandardAsync()
+  {
+    _seeding = true;
+    _error = null;
+    var res = await Sender.Send(new SeedStandardChartCommand());
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Standard chart loaded", $"{res.Value} accounts and current fiscal period created.");
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _seeding = false;
+  }
+}

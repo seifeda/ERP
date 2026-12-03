@@ -1,0 +1,61 @@
+using ERP.BuildingBlocks;
+using ERP.BuildingBlocks.Modules;
+using ERP.Modules.Finance.Application.Abstractions;
+using ERP.Modules.Finance.Application.Accounts;
+using ERP.Modules.Finance.Application.Journals;
+using ERP.Modules.Finance.Application.Periods;
+using ERP.Modules.Finance.Application.Reports;
+using ERP.Modules.Finance.Contracts;
+using ERP.Modules.Finance.Infrastructure.Endpoints;
+using ERP.Modules.Finance.Infrastructure.Persistence;
+using ERP.SharedKernel.Messaging;
+using ERP.SharedKernel.Modules;
+using ERP.SharedKernel.Results;
+using FluentValidation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ERP.Modules.Finance.Infrastructure;
+
+public sealed class FinanceModule : IModule
+{
+    public ModuleDescriptor Descriptor { get; } = new(
+        Name: "Finance",
+        Schema: "finance",
+        BasePath: "/finance",
+        Icon: "book",
+        Order: 10,
+        Navigation:
+        [
+            new("Chart of accounts", "/finance/accounts", FinancePermissions.AccountsRead),
+            new("Journal entries", "/finance/journals", FinancePermissions.JournalsRead),
+            new("Trial balance", "/finance/trial-balance", FinancePermissions.ReportsRead),
+            new("Fiscal periods", "/finance/periods", FinancePermissions.PeriodsRead)
+        ]);
+
+    public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddModuleDbContext<FinanceDbContext>(configuration, "finance");
+        services.AddScoped<IFinanceDbContext>(sp => sp.GetRequiredService<FinanceDbContext>());
+
+        services.AddValidatorsFromAssemblyContaining<CreateAccountValidator>();
+
+        services.AddScoped<IRequestHandler<CreateAccountCommand, Result<AccountDto>>, CreateAccountHandler>();
+        services.AddScoped<IRequestHandler<GetChartOfAccountsQuery, Result<IReadOnlyList<AccountDto>>>, GetChartOfAccountsHandler>();
+        services.AddScoped<IRequestHandler<SeedStandardChartCommand, Result<int>>, SeedStandardChartHandler>();
+
+        services.AddScoped<IRequestHandler<OpenFiscalPeriodCommand, Result<FiscalPeriodDto>>, OpenFiscalPeriodHandler>();
+        services.AddScoped<IRequestHandler<CloseFiscalPeriodCommand, Result>, CloseFiscalPeriodHandler>();
+        services.AddScoped<IRequestHandler<GetFiscalPeriodsQuery, Result<IReadOnlyList<FiscalPeriodDto>>>, GetFiscalPeriodsHandler>();
+
+        services.AddScoped<IRequestHandler<CreateJournalEntryCommand, Result<JournalEntryDto>>, CreateJournalEntryHandler>();
+        services.AddScoped<IRequestHandler<PostJournalEntryCommand, Result>, PostJournalEntryHandler>();
+        services.AddScoped<IRequestHandler<GetJournalEntriesQuery, Result<IReadOnlyList<JournalEntryDto>>>, GetJournalEntriesHandler>();
+
+        services.AddScoped<IRequestHandler<GetTrialBalanceQuery, Result<TrialBalanceReportDto>>, GetTrialBalanceHandler>();
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints) =>
+        endpoints.MapFinanceEndpoints();
+}

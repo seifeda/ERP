@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+@inject IEnumerable<ModuleDescriptor> Modules
+@inject ICurrentUser CurrentUser
+@inject ITenantContext TenantContext
+
+<AppShell Modules="Modules.ToList()"
+          UserDisplayName="@CurrentUser.DisplayName"
+          TenantCode="@TenantContext.TenantCode">
+  @Body
+</AppShell>

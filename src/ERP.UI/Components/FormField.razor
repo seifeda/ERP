@@ -1,0 +1,20 @@
+<div class="erp-field">
+  <label class="erp-field__label" for="@For">@Label</label>
+  @ChildContent
+  @if (!string.IsNullOrWhiteSpace(Error))
+  {
+    <span class="erp-field__error" role="alert">@Error</span>
+  }
+  else if (!string.IsNullOrWhiteSpace(Hint))
+  {
+    <span class="erp-field__hint">@Hint</span>
+  }
+</div>
+
+@code {
+  [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+  [Parameter] public string? For { get; set; }
+  [Parameter] public string? Hint { get; set; }
+  [Parameter] public string? Error { get; set; }
+  [Parameter] public RenderFragment? ChildContent { get; set; }
+}

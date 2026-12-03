@@ -1,0 +1,47 @@
+name: ERP CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore dependencies
+        run: dotnet restore ERP.sln
+
+      - name: Build (zero warnings)
+        run: dotnet build ERP.sln --no-restore --configuration Release -warnaserror
+
+      - name: Run Architecture, Unit & Integration tests
+        run: dotnet test ERP.sln --no-build --configuration Release --verbosity normal
+
+  container:
+    needs: build-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build container image
+        run: docker build -f deploy/Dockerfile -t erp-host:sha-${{ github.sha }} .
+
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: erp-host:sha-${{ github.sha }}
+          severity: CRITICAL,HIGH
+          exit-code: "1"

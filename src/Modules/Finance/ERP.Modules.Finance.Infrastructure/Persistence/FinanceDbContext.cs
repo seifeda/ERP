@@ -1,0 +1,76 @@
+using ERP.BuildingBlocks.Persistence;
+using ERP.Modules.Finance.Application.Abstractions;
+using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Domain.Journals;
+using ERP.Modules.Finance.Domain.Periods;
+using ERP.SharedKernel.Abstractions;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERP.Modules.Finance.Infrastructure.Persistence;
+
+public sealed class FinanceDbContext(
+    DbContextOptions<FinanceDbContext> options,
+    ITenantContext tenantContext,
+    ICurrentUser currentUser,
+    IDateTimeProvider clock) : ModuleDbContext(options, tenantContext, currentUser, clock), IFinanceDbContext
+{
+    protected override string Schema => "finance";
+
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<Account>(b =>
+        {
+            b.ToTable("accounts");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Code).HasMaxLength(32).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<FiscalPeriod>(b =>
+        {
+            b.ToTable("fiscal_periods");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.ClosedBy).HasMaxLength(120);
+            b.HasIndex(x => new { x.TenantId, x.Year, x.Month }).IsUnique();
+        });
+
+        modelBuilder.Entity<JournalEntry>(b =>
+        {
+            b.ToTable("journal_entries");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.EntryNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Reference).HasMaxLength(120).IsRequired();
+            b.Property(x => x.Description).HasMaxLength(500);
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.PostedBy).HasMaxLength(120);
+            b.HasIndex(x => new { x.TenantId, x.EntryNumber }).IsUnique();
+
+            b.HasMany(x => x.Lines)
+                .WithOne()
+                .HasForeignKey(l => l.JournalEntryId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<JournalLine>(b =>
+        {
+            b.ToTable("journal_lines");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Debit).HasPrecision(19, 4);
+            b.Property(x => x.Credit).HasPrecision(19, 4);
+            b.Property(x => x.Description).HasMaxLength(300);
+            b.Property(x => x.CostCenterCode).HasMaxLength(40);
+            b.HasIndex(x => x.AccountId);
+        });
+    }
+}

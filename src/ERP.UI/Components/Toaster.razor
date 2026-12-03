@@ -1,0 +1,35 @@
+@inject ToastService Toasts
+@implements IDisposable
+
+@if (Toasts.Messages.Count > 0)
+{
+  <div class="erp-toaster" aria-live="polite">
+    @foreach (var msg in Toasts.Messages)
+    {
+      <div class="erp-toast" role="status">
+        <div style="display:flex; flex-direction:column; gap:2px;">
+          <strong style="color: @ToneColor(msg.Tone)">@msg.Title</strong>
+          @if (!string.IsNullOrWhiteSpace(msg.Detail))
+          {
+            <span style="color: var(--color-text-muted)">@msg.Detail</span>
+          }
+        </div>
+        <Button Variant="ghost" Size="sm" IconName="x" OnClick="@(() => Toasts.Dismiss(msg.Id))" />
+      </div>
+    }
+  </div>
+}
+
+@code {
+  protected override void OnInitialized() => Toasts.Changed += HandleChanged;
+  private void HandleChanged() => InvokeAsync(StateHasChanged);
+  public void Dispose() => Toasts.Changed -= HandleChanged;
+
+  private static string ToneColor(ToastTone tone) => tone switch
+  {
+    ToastTone.Success => "var(--color-success)",
+    ToastTone.Warning => "var(--color-warning)",
+    ToastTone.Danger => "var(--color-danger)",
+    _ => "var(--color-text)"
+  };
+}

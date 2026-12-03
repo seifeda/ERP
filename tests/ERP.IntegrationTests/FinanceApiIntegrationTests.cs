@@ -1,0 +1,63 @@
+using System.Net;
+using System.Net.Http.Json;
+using ERP.Modules.Finance.Application.Accounts;
+using ERP.Modules.Finance.Application.Reports;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Shouldly;
+using Xunit;
+
+namespace ERP.IntegrationTests;
+
+public sealed class ErpWebFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.UseSetting("Database:Provider", "InMemory");
+        builder.UseSetting("Database:InMemoryName", $"ERP_Integration_{Guid.NewGuid()}");
+        builder.UseSetting("Authentication:Mode", "Development");
+        builder.UseSetting("Messaging:Transport", "InProcess");
+        builder.UseSetting("Cache:Provider", "Memory");
+    }
+}
+
+public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFixture<ErpWebFactory>
+{
+    [Fact]
+    public async Task HealthAndFinanceEndpoints_WorkEndToEnd()
+    {
+        var client = factory.CreateClient();
+
+        var live = await client.GetAsync("/health/live");
+        live.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var seed = await client.PostAsJsonAsync("/api/v1/finance/accounts/seed-standard", new { Currency = "USD" });
+        seed.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var accounts = await client.GetFromJsonAsync<List<AccountDto>>("/api/v1/finance/accounts");
+        accounts.ShouldNotBeNull();
+        accounts.Count.ShouldBeGreaterThan(10);
+
+        var tb = await client.GetFromJsonAsync<TrialBalanceReportDto>("/api/v1/finance/reports/trial-balance");
+        tb.ShouldNotBeNull();
+        tb.TotalDebits.ShouldBe(tb.TotalCredits);
+    }
+
+    [Fact]
+    public async Task PermissionGuard_BlocksMissingPermission()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Dev-Permissions", "finance.accounts.read");
+
+        var response = await client.PostAsJsonAsync("/api/v1/finance/accounts", new
+        {
+            Code = "9999",
+            Name = "Unauthorized Account",
+            Type = 1,
+            Currency = "USD"
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+}

@@ -1,0 +1,17 @@
+<div class="erp-empty">
+  <h3 class="erp-empty__title">@Title</h3>
+  @if (!string.IsNullOrWhiteSpace(Description))
+  {
+    <p class="erp-empty__desc">@Description</p>
+  }
+  @if (Action is not null)
+  {
+    <div style="margin-top: var(--space-2);">@Action</div>
+  }
+</div>
+
+@code {
+  [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+  [Parameter] public string? Description { get; set; }
+  [Parameter] public RenderFragment? Action { get; set; }
+}

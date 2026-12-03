@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.SharedKernel</RootNamespace>
+    <AssemblyName>ERP.SharedKernel</AssemblyName>
+  </PropertyGroup>
+</Project>

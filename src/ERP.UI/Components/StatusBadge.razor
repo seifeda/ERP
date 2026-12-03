@@ -1,0 +1,22 @@
+<span class="erp-badge erp-badge--@ToneClass">
+  @if (!string.IsNullOrWhiteSpace(IconName))
+  {
+    <Icon Name="@IconName" Size="12" />
+  }
+  <span>@Label</span>
+</span>
+
+@code {
+  [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+  [Parameter] public string Tone { get; set; } = "neutral"; // neutral | info | success | warning | danger
+  [Parameter] public string? IconName { get; set; }
+
+  private string ToneClass => Tone switch
+  {
+    "info" => "info",
+    "success" => "success",
+    "warning" => "warning",
+    "danger" => "danger",
+    _ => "neutral"
+  };
+}

@@ -1,0 +1,25 @@
+<section class="erp-panel">
+  @if (!string.IsNullOrWhiteSpace(Title) || HeaderActions is not null)
+  {
+    <div class="erp-panel__header">
+      @if (!string.IsNullOrWhiteSpace(Title))
+      {
+        <h2 class="erp-panel__title">@Title</h2>
+      }
+      @if (HeaderActions is not null)
+      {
+        <div>@HeaderActions</div>
+      }
+    </div>
+  }
+  <div class="@(NoPadding ? string.Empty : "erp-panel__body")">
+    @ChildContent
+  </div>
+</section>
+
+@code {
+  [Parameter] public string? Title { get; set; }
+  [Parameter] public RenderFragment? HeaderActions { get; set; }
+  [Parameter] public RenderFragment? ChildContent { get; set; }
+  [Parameter] public bool NoPadding { get; set; }
+}

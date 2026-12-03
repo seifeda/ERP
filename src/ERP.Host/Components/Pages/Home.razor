@@ -1,0 +1,41 @@
+@page "/"
+@inject IEnumerable<ModuleDescriptor> Modules
+
+<PageTitle>Overview — Ledger ERP</PageTitle>
+
+<PageHeader Title="Workspace overview"
+            Description="Active ERP modules, quick entry points, and system links for this company." />
+
+<Panel Title="Active modules">
+  <div style="display:flex; flex-direction:column; gap:var(--space-4);">
+    @foreach (var module in Modules.OrderBy(m => m.Order))
+    {
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-4); flex-wrap:wrap; padding-bottom:var(--space-3); border-bottom:1px solid var(--color-border);">
+        <div style="display:flex; align-items:center; gap:var(--space-3);">
+          <Icon Name="@module.Icon" Size="20" />
+          <div>
+            <div style="font-weight:600;">@module.Name</div>
+            <div style="font-size:var(--text-sm); color:var(--color-text-muted);">
+              PostgreSQL schema <span class="mono">@module.Schema</span>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
+          @foreach (var nav in module.Navigation)
+          {
+            <a href="@nav.Href" class="erp-btn erp-btn--secondary erp-btn--sm">@nav.Label</a>
+          }
+        </div>
+      </div>
+    }
+  </div>
+</Panel>
+
+<Panel Title="Developer & operations endpoints">
+  <div style="display:flex; gap:var(--space-2); flex-wrap:wrap;">
+    <a href="/scalar/v1" target="_blank" class="erp-btn erp-btn--secondary erp-btn--sm">API reference (Scalar)</a>
+    <a href="/openapi/v1.json" target="_blank" class="erp-btn erp-btn--secondary erp-btn--sm">OpenAPI JSON</a>
+    <a href="/health/ready" target="_blank" class="erp-btn erp-btn--secondary erp-btn--sm">Readiness check</a>
+    <a href="/health/live" target="_blank" class="erp-btn erp-btn--secondary erp-btn--sm">Liveness check</a>
+  </div>
+</Panel>

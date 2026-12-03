@@ -1,0 +1,109 @@
+@typeparam TItem
+
+<CascadingValue Value="this" IsFixed="true">
+  @ChildContent
+</CascadingValue>
+
+@if (Loading)
+{
+  <Skeleton Rows="6" />
+}
+else if (Items is null || Items.Count == 0)
+{
+  <EmptyState Title="@EmptyTitle" Description="@EmptyDescription" Action="@EmptyAction" />
+}
+else
+{
+  <div class="erp-table-wrap">
+    <table class="erp-table">
+      <thead>
+        <tr>
+          @foreach (var col in _columns)
+          {
+            <th class="@(col.Numeric ? "num" : string.Empty)">
+              @if (col.SortBy is not null)
+              {
+                <button type="button" class="erp-table__sort-btn" @onclick="() => ToggleSort(col)">
+                  <span>@col.Title</span>
+                  @if (_sortColumn == col)
+                  {
+                    <Icon Name="@(_sortDescending ? "chevron-down" : "chevron-up")" Size="13" />
+                  }
+                </button>
+              }
+              else
+              {
+                @col.Title
+              }
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @foreach (var item in SortedItems)
+        {
+          <tr class="@(OnRowClick.HasDelegate ? "clickable" : string.Empty)"
+              @onclick="() => HandleRowClick(item)">
+            @foreach (var col in _columns)
+            {
+              <td class="@(col.Numeric ? "num" : string.Empty)">
+                @col.Template(item)
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+@code {
+  private readonly List<DataColumn<TItem>> _columns = [];
+  private DataColumn<TItem>? _sortColumn;
+  private bool _sortDescending;
+
+  [Parameter] public IReadOnlyList<TItem>? Items { get; set; }
+  [Parameter] public bool Loading { get; set; }
+  [Parameter] public string EmptyTitle { get; set; } = "No records";
+  [Parameter] public string? EmptyDescription { get; set; }
+  [Parameter] public RenderFragment? EmptyAction { get; set; }
+  [Parameter] public RenderFragment? ChildContent { get; set; }
+  [Parameter] public EventCallback<TItem> OnRowClick { get; set; }
+
+  internal void RegisterColumn(DataColumn<TItem> column)
+  {
+    if (!_columns.Contains(column))
+    {
+      _columns.Add(column);
+      StateHasChanged();
+    }
+  }
+
+  private IEnumerable<TItem> SortedItems
+  {
+    get
+    {
+      if (Items is null) return [];
+      if (_sortColumn?.SortBy is null) return Items;
+      return _sortDescending
+        ? Items.OrderByDescending(_sortColumn.SortBy)
+        : Items.OrderBy(_sortColumn.SortBy);
+    }
+  }
+
+  private void ToggleSort(DataColumn<TItem> column)
+  {
+    if (_sortColumn == column)
+    {
+      _sortDescending = !_sortDescending;
+    }
+    else
+    {
+      _sortColumn = column;
+      _sortDescending = false;
+    }
+  }
+
+  private Task HandleRowClick(TItem item) =>
+    OnRowClick.HasDelegate ? OnRowClick.InvokeAsync(item) : Task.CompletedTask;
+}

@@ -1,0 +1,6 @@
+# Default owners for the ERP Modular Monolith
+* @seifeda
+/src/Modules/Finance/ @seifeda
+/src/ERP.UI/ @seifeda
+/deploy/ @seifeda
+/.github/ @seifeda

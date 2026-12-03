@@ -1,0 +1,45 @@
+# Build & IDE artifacts
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Test results & coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+
+# Secrets & local overrides
+appsettings.Local.json
+appsettings.*.Local.json
+*.local.json
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.key
+secrets/
+
+# Logs & temp
+logs/
+*.log
+tmp/
+temp/
+
+# Node / frontend tooling (if used for docs/checks)
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

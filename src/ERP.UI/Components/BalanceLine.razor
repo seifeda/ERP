@@ -1,0 +1,51 @@
+@{
+  var diff = Math.Abs(LeftAmount - RightAmount);
+  var isBalanced = diff == 0m && (LeftAmount > 0m || RightAmount > 0m);
+  var max = Math.Max(LeftAmount, RightAmount);
+  var leftPct = max == 0m ? 0 : (int)Math.Round(LeftAmount / max * 100m);
+  var rightPct = max == 0m ? 0 : (int)Math.Round(RightAmount / max * 100m);
+  var stateClass = isBalanced ? "erp-balance-line--balanced" : "erp-balance-line--unbalanced";
+}
+
+<div class="erp-balance-line @stateClass" role="status" aria-live="polite">
+  <div class="erp-balance-line__row">
+    <div>
+      <span style="color: var(--color-text-muted)">@LeftLabel:</span>
+      <strong class="tabular-nums">@LeftAmount.ToString("N2") @Currency</strong>
+    </div>
+    <div>
+      @if (LeftAmount == 0m && RightAmount == 0m)
+      {
+        <span style="color: var(--color-text-muted)">Enter amounts to verify balance</span>
+      }
+      else if (isBalanced)
+      {
+        <StatusBadge Tone="success" IconName="check" Label="Balanced" />
+      }
+      else
+      {
+        <StatusBadge Tone="warning" IconName="alert" Label="@($"Out of balance by {diff:N2} {Currency}")" />
+      }
+    </div>
+    <div>
+      <span style="color: var(--color-text-muted)">@RightLabel:</span>
+      <strong class="tabular-nums">@RightAmount.ToString("N2") @Currency</strong>
+    </div>
+  </div>
+  <div class="erp-balance-line__meter" aria-hidden="true">
+    <div style="display:flex; justify-content:flex-end;">
+      <div class="erp-balance-line__side" style="width:@(leftPct)%;"></div>
+    </div>
+    <div style="display:flex; justify-content:flex-start;">
+      <div class="erp-balance-line__side erp-balance-line__side--right" style="width:@(rightPct)%;"></div>
+    </div>
+  </div>
+</div>
+
+@code {
+  [Parameter] public string LeftLabel { get; set; } = "Debits";
+  [Parameter] public string RightLabel { get; set; } = "Credits";
+  [Parameter] public decimal LeftAmount { get; set; }
+  [Parameter] public decimal RightAmount { get; set; }
+  [Parameter] public string Currency { get; set; } = "USD";
+}

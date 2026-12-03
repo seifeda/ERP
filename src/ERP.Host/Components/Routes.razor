@@ -1,0 +1,20 @@
+@using ERP.Modules.Finance.UI.Pages
+
+<Router AppAssembly="typeof(Program).Assembly"
+        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly }">
+  <Found Context="routeData">
+    <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+    <FocusOnNavigate RouteData="routeData" Selector="h1" />
+  </Found>
+  <NotFound>
+    <PageTitle>Not found — Ledger ERP</PageTitle>
+    <LayoutView Layout="typeof(MainLayout)">
+      <EmptyState Title="Page not found"
+                  Description="The page you requested does not exist or you may not have permission to open it.">
+        <Action>
+          <a href="/" class="erp-btn erp-btn--primary erp-btn--md">Return to overview</a>
+        </Action>
+      </EmptyState>
+    </LayoutView>
+  </NotFound>
+</Router>

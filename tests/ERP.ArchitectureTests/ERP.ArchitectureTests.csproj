@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>ERP.ArchitectureTests</RootNamespace>
+    <AssemblyName>ERP.ArchitectureTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ERP.SharedKernel\ERP.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.Contracts\ERP.Modules.Finance.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.Domain\ERP.Modules.Finance.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.Application\ERP.Modules.Finance.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.Infrastructure\ERP.Modules.Finance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.UI\ERP.Modules.Finance.UI.csproj" />
+  </ItemGroup>
+</Project>

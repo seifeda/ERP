@@ -1,0 +1,200 @@
+using System.Threading.RateLimiting;
+using ERP.BuildingBlocks;
+using ERP.BuildingBlocks.Modules;
+using ERP.BuildingBlocks.Security;
+using ERP.Host.Components;
+using ERP.Modules.Finance.Infrastructure;
+using ERP.Modules.Finance.Infrastructure.Persistence;
+using ERP.Modules.Finance.UI.Pages;
+using ERP.UI.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.RateLimiting;
+using Npgsql;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Scalar.AspNetCore;
+using Serilog;
+using Serilog.Formatting.Compact;
+using StackExchange.Redis;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Logging (Serilog structured JSON)
+builder.Host.UseSerilog((ctx, cfg) =>
+{
+    cfg.ReadFrom.Configuration(ctx.Configuration)
+        .Enrich.FromLogContext()
+        .Enrich.WithMachineName()
+        .WriteTo.Console(new CompactJsonFormatter());
+});
+
+// OpenTelemetry
+var otelEndpoint = builder.Configuration["OpenTelemetry:OtlpEndpoint"];
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService("ERP.Host"))
+    .WithTracing(t =>
+    {
+        t.AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddNpgsql()
+            .AddSource("ERP.Dispatcher");
+
+        if (!string.IsNullOrWhiteSpace(otelEndpoint))
+        {
+            t.AddOtlpExporter(o => o.Endpoint = new Uri(otelEndpoint));
+        }
+    })
+    .WithMetrics(m =>
+    {
+        m.AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddRuntimeInstrumentation();
+
+        if (!string.IsNullOrWhiteSpace(otelEndpoint))
+        {
+            m.AddOtlpExporter(o => o.Endpoint = new Uri(otelEndpoint));
+        }
+    });
+
+// BuildingBlocks & Modules
+builder.Services.AddBuildingBlocks(builder.Configuration);
+
+IModule[] modules =
+[
+    new FinanceModule()
+];
+
+foreach (var module in modules)
+{
+    builder.Services.AddSingleton(module.Descriptor);
+    module.ConfigureServices(builder.Services, builder.Configuration);
+}
+
+// Authentication & Authorization
+var authMode = builder.Configuration["Authentication:Mode"] ?? "Development";
+if (builder.Environment.IsProduction() && authMode.Equals("Development", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException("Development authentication mode is forbidden in Production.");
+}
+
+if (authMode.Equals("Development", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services
+        .AddAuthentication(DevelopmentAuthOptions.SchemeName)
+        .AddScheme<DevelopmentAuthOptions, DevelopmentAuthHandler>(DevelopmentAuthOptions.SchemeName, _ => { });
+}
+else
+{
+    builder.Services
+        .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(opts =>
+        {
+            opts.Authority = builder.Configuration["Authentication:Authority"];
+            opts.Audience = builder.Configuration["Authentication:Audience"] ?? "erp-api";
+        });
+}
+
+builder.Services.AddAuthorization();
+builder.Services.AddCascadingAuthenticationState();
+
+// Rate Limiting (per-tenant sliding window)
+builder.Services.AddRateLimiter(opts =>
+{
+    opts.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    opts.AddSlidingWindowLimiter("api", o =>
+    {
+        o.PermitLimit = 120;
+        o.Window = TimeSpan.FromMinutes(1);
+        o.SegmentsPerWindow = 4;
+        o.QueueLimit = 0;
+    });
+});
+
+// Redis SignalR Backplane & DataProtection (when Cache:Provider == Redis)
+var cacheProvider = builder.Configuration["Cache:Provider"] ?? "Memory";
+if (cacheProvider.Equals("Redis", StringComparison.OrdinalIgnoreCase))
+{
+    var redisConn = builder.Configuration["Cache:RedisConnectionString"] ?? "localhost:6379";
+    var mux = ConnectionMultiplexer.Connect(redisConn);
+    builder.Services.AddSingleton<IConnectionMultiplexer>(mux);
+    builder.Services.AddDataProtection()
+        .PersistKeysToStackExchangeRedis(mux, "erp:dataprotection-keys");
+    builder.Services.AddSignalR().AddStackExchangeRedis(redisConn);
+}
+
+// Health Checks
+var healthChecks = builder.Services.AddHealthChecks()
+    .AddCheck("self", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(), tags: ["live"]);
+
+var dbProvider = builder.Configuration["Database:Provider"] ?? "PostgreSQL";
+if (dbProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+{
+    var dbConn = builder.Configuration.GetConnectionString("Database");
+    if (!string.IsNullOrWhiteSpace(dbConn))
+    {
+        healthChecks.AddNpgSql(dbConn, name: "postgresql", tags: ["ready"]);
+    }
+}
+
+if (cacheProvider.Equals("Redis", StringComparison.OrdinalIgnoreCase))
+{
+    var redisConn = builder.Configuration["Cache:RedisConnectionString"] ?? "localhost:6379";
+    healthChecks.AddRedis(redisConn, name: "redis", tags: ["ready"]);
+}
+
+// OpenAPI & Blazor UI
+builder.Services.AddOpenApi();
+builder.Services.AddScoped<ToastService>();
+builder.Services.AddRazorComponents()
+    .AddInteractiveServerComponents();
+
+var app = builder.Build();
+
+// Ensure InMemory database is created for zero-dependency local dev
+if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
+{
+    using var scope = app.Services.CreateScope();
+    var financeDb = scope.ServiceProvider.GetRequiredService<FinanceDbContext>();
+    await financeDb.Database.EnsureCreatedAsync();
+}
+
+app.UseExceptionHandler();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseAntiforgery();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// OpenAPI + Scalar API docs
+app.MapOpenApi();
+app.MapScalarApiReference();
+
+// Health endpoints
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = r => r.Tags.Contains("ready") }).AllowAnonymous();
+app.MapHealthChecks("/health").AllowAnonymous();
+
+// Module Minimal API endpoints
+foreach (var module in modules)
+{
+    module.MapEndpoints(app);
+}
+
+// Blazor UI
+app.MapRazorComponents<App>()
+    .AddInteractiveServerRenderMode()
+    .AddAdditionalAssemblies(typeof(ChartOfAccounts).Assembly);
+
+app.Run();
+
+public partial class Program;

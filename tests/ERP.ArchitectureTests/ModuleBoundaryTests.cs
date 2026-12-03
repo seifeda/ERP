@@ -1,0 +1,96 @@
+using ERP.BuildingBlocks;
+using ERP.Modules.Finance.Application.Abstractions;
+using ERP.Modules.Finance.Contracts;
+using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Infrastructure;
+using ERP.SharedKernel.Primitives;
+using NetArchTest.Rules;
+using Shouldly;
+using Xunit;
+
+namespace ERP.ArchitectureTests;
+
+public sealed class ModuleBoundaryTests
+{
+    [Fact]
+    public void SharedKernel_ShouldNotDependOn_HigherLayers()
+    {
+        var result = Types.InAssembly(typeof(Entity).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.BuildingBlocks",
+                "ERP.Host",
+                "ERP.UI",
+                "ERP.Modules",
+                "Microsoft.EntityFrameworkCore",
+                "Microsoft.AspNetCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FinanceDomain_ShouldNotDependOn_InfrastructureOrFrameworks()
+    {
+        var result = Types.InAssembly(typeof(Account).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Finance.Application",
+                "ERP.Modules.Finance.Infrastructure",
+                "ERP.Modules.Finance.UI",
+                "ERP.Modules.Finance.Contracts",
+                "ERP.BuildingBlocks",
+                "Microsoft.EntityFrameworkCore",
+                "Microsoft.AspNetCore")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FinanceContracts_ShouldOnlyDependOn_SharedKernel()
+    {
+        var result = Types.InAssembly(typeof(FinancePermissions).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Finance.Domain",
+                "ERP.Modules.Finance.Application",
+                "ERP.Modules.Finance.Infrastructure",
+                "ERP.Modules.Finance.UI",
+                "ERP.BuildingBlocks")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FinanceApplication_ShouldNotDependOn_InfrastructureOrUI()
+    {
+        var result = Types.InAssembly(typeof(IFinanceDbContext).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Finance.Infrastructure",
+                "ERP.Modules.Finance.UI",
+                "ERP.Host")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void BuildingBlocks_ShouldNotDependOn_AnyBusinessModule()
+    {
+        var result = Types.InAssembly(typeof(DependencyInjection).Assembly)
+            .ShouldNot()
+            .HaveDependencyOn("ERP.Modules")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void FinanceModule_ShouldImplement_IModule()
+    {
+        typeof(FinanceModule).ShouldBeAssignableTo<ERP.BuildingBlocks.Modules.IModule>();
+    }
+}

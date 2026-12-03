@@ -1,0 +1,10 @@
+<div style="display:flex; flex-direction:column; gap:var(--space-2); padding:var(--space-4);">
+  @for (var i = 0; i < Rows; i++)
+  {
+    <div class="erp-skeleton" style="width:@(i % 2 == 0 ? "100%" : "82%");"></div>
+  }
+</div>
+
+@code {
+  [Parameter] public int Rows { get; set; } = 5;
+}

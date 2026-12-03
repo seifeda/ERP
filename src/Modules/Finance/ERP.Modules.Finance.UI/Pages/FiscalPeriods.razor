@@ -1,0 +1,138 @@
+@page "/finance/periods"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Fiscal Periods — Ledger ERP</PageTitle>
+
+<PageHeader Title="Fiscal periods"
+            Description="Control which accounting months accept new journal postings.">
+  <Actions>
+    <div style="display:flex; align-items:center; gap:var(--space-2);">
+      <input type="number" class="erp-input tabular-nums" style="width:92px;" @bind="_newYear" min="2000" max="2100" />
+      <input type="number" class="erp-input tabular-nums" style="width:70px;" @bind="_newMonth" min="1" max="12" />
+      <Button Variant="primary" IconName="plus" Loading="_busy" OnClick="OpenPeriodAsync">Open period</Button>
+    </div>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Operation failed">@_error</Banner>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="FiscalPeriodDto"
+             Items="_periods"
+             Loading="_loading"
+             EmptyTitle="No fiscal periods configured"
+             EmptyDescription="Open a fiscal period for the current month before posting journal entries.">
+    <ChildContent>
+      <DataColumn TItem="FiscalPeriodDto" Title="Period" SortBy="x => x.Year * 100 + x.Month">
+        <span class="mono">@($"{context.Year}-{context.Month:D2}")</span>
+      </DataColumn>
+      <DataColumn TItem="FiscalPeriodDto" Title="Status" SortBy="x => x.IsClosed">
+        <StatusBadge Tone="@(context.IsClosed ? "neutral" : "success")"
+                     IconName="@(context.IsClosed ? "lock" : "unlock")"
+                     Label="@(context.IsClosed ? "Closed" : "Open")" />
+      </DataColumn>
+      <DataColumn TItem="FiscalPeriodDto" Title="Closed at">
+        <span class="tabular-nums">@(context.ClosedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</span>
+      </DataColumn>
+      <DataColumn TItem="FiscalPeriodDto" Title="Closed by">
+        @(context.ClosedBy ?? "—")
+      </DataColumn>
+      <DataColumn TItem="FiscalPeriodDto" Title="Action">
+        @if (!context.IsClosed)
+        {
+          <Button Variant="secondary" Size="sm" IconName="lock" OnClick="() => _pendingClose = context">Close period</Button>
+        }
+        else
+        {
+          <Button Variant="ghost" Size="sm" IconName="unlock" OnClick="() => ReopenAsync(context)">Reopen</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+<ConfirmDialog Open="@(_pendingClose is not null)"
+               Title="@($"Close period {_pendingClose?.Year}-{_pendingClose?.Month:D2}?")"
+               Message="Closing a period prevents any further journal postings for dates in that month until reopened."
+               ConfirmLabel="Close period"
+               Destructive="true"
+               Busy="_busy"
+               OnConfirm="ConfirmCloseAsync"
+               OnCancel="() => _pendingClose = null" />
+
+@code {
+  private List<FiscalPeriodDto>? _periods;
+  private FiscalPeriodDto? _pendingClose;
+  private bool _loading = true;
+  private bool _busy;
+  private string? _error;
+
+  private int _newYear = DateTime.UtcNow.Year;
+  private int _newMonth = DateTime.UtcNow.Month;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetFiscalPeriodsQuery());
+    if (res.IsSuccess) _periods = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task OpenPeriodAsync()
+  {
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new OpenFiscalPeriodCommand(_newYear, _newMonth));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Period opened", $"{res.Value.Year}-{res.Value.Month:D2}");
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+
+  private async Task ReopenAsync(FiscalPeriodDto period)
+  {
+    _error = null;
+    var res = await Sender.Send(new OpenFiscalPeriodCommand(period.Year, period.Month));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Period reopened", $"{period.Year}-{period.Month:D2}");
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+  }
+
+  private async Task ConfirmCloseAsync()
+  {
+    if (_pendingClose is null) return;
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new CloseFiscalPeriodCommand(_pendingClose.Id));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Period closed", $"{_pendingClose.Year}-{_pendingClose.Month:D2}");
+      _pendingClose = null;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+}

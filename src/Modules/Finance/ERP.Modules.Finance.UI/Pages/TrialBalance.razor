@@ -1,0 +1,66 @@
+@page "/finance/trial-balance"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>Trial Balance — Ledger ERP</PageTitle>
+
+<PageHeader Title="Trial balance"
+            Description="Cumulative posted debits and credits per postable general ledger account.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Recalculate</Button>
+  </Actions>
+</PageHeader>
+
+@if (_report is not null)
+{
+  <BalanceLine LeftAmount="_report.TotalDebits"
+               RightAmount="_report.TotalCredits"
+               Currency="USD" />
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="TrialBalanceRowDto"
+             Items="_report?.Rows"
+             Loading="_loading"
+             EmptyTitle="No posted activity"
+             EmptyDescription="Post at least one journal entry to populate the trial balance.">
+    <ChildContent>
+      <DataColumn TItem="TrialBalanceRowDto" Title="Code" SortBy="x => x.AccountCode">
+        <span class="mono">@context.AccountCode</span>
+      </DataColumn>
+      <DataColumn TItem="TrialBalanceRowDto" Title="Account" SortBy="x => x.AccountName">
+        @context.AccountName
+      </DataColumn>
+      <DataColumn TItem="TrialBalanceRowDto" Title="Type" SortBy="x => x.AccountType">
+        <StatusBadge Tone="info" Label="@context.AccountType.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="TrialBalanceRowDto" Title="Debits" Numeric="true" SortBy="x => x.TotalDebit">
+        <Amount Value="@context.TotalDebit" />
+      </DataColumn>
+      <DataColumn TItem="TrialBalanceRowDto" Title="Credits" Numeric="true" SortBy="x => x.TotalCredit">
+        <Amount Value="@context.TotalCredit" />
+      </DataColumn>
+      <DataColumn TItem="TrialBalanceRowDto" Title="Net" Numeric="true" SortBy="x => x.NetBalance">
+        <Amount Value="@context.NetBalance" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private TrialBalanceReportDto? _report;
+  private bool _loading = true;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetTrialBalanceQuery());
+    if (res.IsSuccess)
+    {
+      _report = res.Value;
+    }
+    _loading = false;
+  }
+}

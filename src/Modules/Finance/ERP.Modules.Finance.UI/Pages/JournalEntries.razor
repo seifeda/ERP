@@ -1,0 +1,235 @@
+@page "/finance/journals"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Journal Entries — Ledger ERP</PageTitle>
+
+<PageHeader Title="Journal entries"
+            Description="Double-entry general ledger journals. Posted entries are immutable and emit JournalPosted events.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showNew ? "x" : "plus")" OnClick="ToggleNew">
+      @(_showNew ? "Cancel" : "New journal entry")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showNew)
+{
+  <Panel Title="New journal entry">
+    <div style="display:flex; flex-direction:column; gap:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Entry date" For="je-date">
+          <input id="je-date" type="date" class="erp-input" @bind="_entryDate" />
+        </FormField>
+        <FormField Label="Reference" For="je-ref" Hint="Invoice, payroll run, or memo reference">
+          <input id="je-ref" class="erp-input" @bind="_reference" placeholder="INV-2026-001" />
+        </FormField>
+        <FormField Label="Currency" For="je-curr">
+          <input id="je-curr" class="erp-input mono" @bind="_currency" maxlength="3" />
+        </FormField>
+        <FormField Label="Description" For="je-desc">
+          <input id="je-desc" class="erp-input" @bind="_description" placeholder="Optional narration" />
+        </FormField>
+      </FieldGrid>
+
+      <div class="erp-table-wrap">
+        <table class="erp-table">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th>Description</th>
+              <th class="num" style="width:150px;">Debit</th>
+              <th class="num" style="width:150px;">Credit</th>
+              <th style="width:60px;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (var line in _draftLines)
+            {
+              <tr>
+                <td>
+                  <select class="erp-select" @bind="line.AccountId">
+                    <option value="@Guid.Empty">Select account...</option>
+                    @foreach (var acc in _postableAccounts)
+                    {
+                      <option value="@acc.Id">@acc.Code — @acc.Name</option>
+                    }
+                  </select>
+                </td>
+                <td>
+                  <input class="erp-input" @bind="line.Description" placeholder="Line memo" />
+                </td>
+                <td class="num">
+                  <input type="number" step="0.01" min="0" class="erp-input tabular-nums" style="text-align:right;" @bind="line.Debit" />
+                </td>
+                <td class="num">
+                  <input type="number" step="0.01" min="0" class="erp-input tabular-nums" style="text-align:right;" @bind="line.Credit" />
+                </td>
+                <td>
+                  @if (_draftLines.Count > 2)
+                  {
+                    <Button Variant="ghost" Size="sm" IconName="x" OnClick="@(() => _draftLines.Remove(line))" />
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div>
+        <Button Variant="secondary" Size="sm" IconName="plus" OnClick="AddDraftLine">Add line</Button>
+      </div>
+
+      <BalanceLine LeftAmount="_draftLines.Sum(l => l.Debit)"
+                   RightAmount="_draftLines.Sum(l => l.Credit)"
+                   Currency="@_currency" />
+
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="secondary" Loading="_saving" OnClick="() => SaveAsync(post: false)">Save as draft</Button>
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="() => SaveAsync(post: true)">Post entry</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="JournalEntryDto"
+             Items="_entries"
+             Loading="_loading"
+             EmptyTitle="No journal entries yet"
+             EmptyDescription="Create your first balanced journal entry to record activity in the general ledger.">
+    <ChildContent>
+      <DataColumn TItem="JournalEntryDto" Title="Number" SortBy="x => x.EntryNumber">
+        <span class="mono">@context.EntryNumber</span>
+      </DataColumn>
+      <DataColumn TItem="JournalEntryDto" Title="Date" SortBy="x => x.EntryDate">
+        <span class="tabular-nums">@context.EntryDate.ToString("yyyy-MM-dd")</span>
+      </DataColumn>
+      <DataColumn TItem="JournalEntryDto" Title="Reference" SortBy="x => x.Reference">
+        @context.Reference
+      </DataColumn>
+      <DataColumn TItem="JournalEntryDto" Title="Status" SortBy="x => x.Status">
+        <StatusBadge Tone="@StatusTone(context.Status)" Label="@context.Status.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="JournalEntryDto" Title="Debit" Numeric="true" SortBy="x => x.TotalDebit">
+        <Amount Value="@context.TotalDebit" Currency="@context.Currency" />
+      </DataColumn>
+      <DataColumn TItem="JournalEntryDto" Title="Credit" Numeric="true" SortBy="x => x.TotalCredit">
+        <Amount Value="@context.TotalCredit" Currency="@context.Currency" />
+      </DataColumn>
+      <DataColumn TItem="JournalEntryDto" Title="Action">
+        @if (context.Status == JournalStatus.Draft)
+        {
+          <Button Variant="secondary" Size="sm" IconName="check" OnClick="() => PostAsync(context.Id)">Post</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private sealed class DraftLineModel
+  {
+    public Guid AccountId { get; set; }
+    public string? Description { get; set; }
+    public decimal Debit { get; set; }
+    public decimal Credit { get; set; }
+  }
+
+  private List<JournalEntryDto>? _entries;
+  private List<AccountDto> _postableAccounts = [];
+  private readonly List<DraftLineModel> _draftLines = [new(), new()];
+
+  private bool _loading = true;
+  private bool _showNew;
+  private bool _saving;
+  private string? _error;
+
+  private DateOnly _entryDate = DateOnly.FromDateTime(DateTime.UtcNow);
+  private string _reference = string.Empty;
+  private string? _description;
+  private string _currency = "USD";
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var entriesTask = Sender.Send(new GetJournalEntriesQuery());
+    var accountsTask = Sender.Send(new GetChartOfAccountsQuery(ActiveOnly: true));
+    await Task.WhenAll(entriesTask, accountsTask);
+
+    if (entriesTask.Result.IsSuccess) _entries = entriesTask.Result.Value.ToList();
+    if (accountsTask.Result.IsSuccess) _postableAccounts = accountsTask.Result.Value.Where(a => a.IsPostable).ToList();
+    _loading = false;
+  }
+
+  private void ToggleNew()
+  {
+    _showNew = !_showNew;
+    _error = null;
+  }
+
+  private void AddDraftLine() => _draftLines.Add(new());
+
+  private async Task SaveAsync(bool post)
+  {
+    _saving = true;
+    _error = null;
+
+    var cmd = new CreateJournalEntryCommand(
+      _entryDate,
+      _reference,
+      _description,
+      _currency,
+      _draftLines.Select(l => new JournalLineInput(l.AccountId, l.Debit, l.Credit, l.Description)).ToList(),
+      post);
+
+    var res = await Sender.Send(cmd);
+    if (res.IsSuccess)
+    {
+      Toasts.Success(post ? "Journal posted" : "Draft saved", res.Value.EntryNumber);
+      _reference = string.Empty;
+      _description = null;
+      _draftLines.Clear();
+      _draftLines.AddRange([new(), new()]);
+      _showNew = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+
+    _saving = false;
+  }
+
+  private async Task PostAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new PostJournalEntryCommand(id));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Journal posted");
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+  }
+
+  private static string StatusTone(JournalStatus status) => status switch
+  {
+    JournalStatus.Posted => "success",
+    JournalStatus.Reversed => "warning",
+    _ => "neutral"
+  };
+}

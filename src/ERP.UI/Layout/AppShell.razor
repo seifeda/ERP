@@ -1,0 +1,75 @@
+<div class="erp-shell">
+  <aside class="erp-rail @(_mobileNavOpen ? "open" : string.Empty)" aria-label="Primary navigation">
+    <a class="erp-rail__brand" href="/" style="text-decoration:none;">
+      <span class="erp-rail__mark">
+        <Icon Name="layers" Size="16" />
+      </span>
+      <span class="erp-rail__label">Ledger ERP</span>
+    </a>
+
+    <nav class="erp-rail__nav">
+      <div>
+        <div class="erp-rail__group-label">Workspace</div>
+        <NavLink class="erp-rail__link" href="/" Match="NavLinkMatch.All" @onclick="CloseMobile">
+          <Icon Name="home" Size="16" />
+          <span class="erp-rail__label">Overview</span>
+        </NavLink>
+      </div>
+
+      @foreach (var module in Modules.OrderBy(m => m.Order))
+      {
+        <div>
+          <div class="erp-rail__group-label">@module.Name</div>
+          @foreach (var item in module.Navigation)
+          {
+            <NavLink class="erp-rail__link" href="@item.Href" @onclick="CloseMobile">
+              <Icon Name="@module.Icon" Size="16" />
+              <span class="erp-rail__label">@item.Label</span>
+            </NavLink>
+          }
+        </div>
+      }
+    </nav>
+
+    <div class="erp-rail__footer">
+      <div>Tenant: @TenantCode</div>
+    </div>
+  </aside>
+
+  <div class="erp-main">
+    <header class="erp-topbar">
+      <div class="erp-topbar__left">
+        <Button Variant="ghost"
+                Size="sm"
+                Class="erp-mobile-menu-btn"
+                IconName="@(_mobileNavOpen ? "x" : "menu")"
+                OnClick="ToggleMobile" />
+        <span style="font-size:var(--text-sm); color:var(--color-text-muted);">Enterprise Resource Planning</span>
+      </div>
+
+      <div class="erp-topbar__right">
+        <span class="erp-user-pill">
+          <span>@UserDisplayName</span>
+        </span>
+      </div>
+    </header>
+
+    <main class="erp-content">
+      @ChildContent
+    </main>
+  </div>
+
+  <Toaster />
+</div>
+
+@code {
+  private bool _mobileNavOpen;
+
+  [Parameter] public IReadOnlyList<ModuleDescriptor> Modules { get; set; } = [];
+  [Parameter] public string UserDisplayName { get; set; } = "User";
+  [Parameter] public string TenantCode { get; set; } = "default";
+  [Parameter] public RenderFragment? ChildContent { get; set; }
+
+  private void ToggleMobile() => _mobileNavOpen = !_mobileNavOpen;
+  private void CloseMobile() => _mobileNavOpen = false;
+}
