@@ -1,0 +1,107 @@
+@page "/supplychain/shipments"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Shipments & Landed Cost — Ledger ERP</PageTitle>
+
+<PageHeader Title="Shipments & landed cost"
+            Description="Track inbound/outbound freight, customs duties, insurance, and delivery milestones.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New shipment")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="Book shipment">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Tracking #" For="sh-trk"><input id="sh-trk" class="erp-input mono" @bind="_tracking" placeholder="TRK-9001" /></FormField>
+        <FormField Label="Carrier" For="sh-cr">
+          <select id="sh-cr" class="erp-select" @bind="_carrierId">
+            <option value="@Guid.Empty">Select carrier...</option>
+            @foreach (var c in _carriers) { <option value="@c.Id">@c.ScacCode — @c.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Origin" For="sh-org"><input id="sh-org" class="erp-input" @bind="_origin" placeholder="Djibouti Port" /></FormField>
+        <FormField Label="Destination" For="sh-dst"><input id="sh-dst" class="erp-input" @bind="_dest" placeholder="Addis Ababa Hub" /></FormField>
+        <FormField Label="Freight cost" For="sh-fr"><input id="sh-fr" type="number" step="1" class="erp-input tabular-nums" @bind="_freight" /></FormField>
+        <FormField Label="Customs duty" For="sh-cu"><input id="sh-cu" type="number" step="1" class="erp-input tabular-nums" @bind="_customs" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Book shipment</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="ShipmentDto" Items="_shipments" Loading="_loading" EmptyTitle="No shipments yet" EmptyDescription="Book a shipment to track transit status and landed costs.">
+    <ChildContent>
+      <DataColumn TItem="ShipmentDto" Title="Tracking #"><span class="mono">@context.TrackingNumber</span></DataColumn>
+      <DataColumn TItem="ShipmentDto" Title="Carrier">@context.CarrierName</DataColumn>
+      <DataColumn TItem="ShipmentDto" Title="Route">@context.Origin → @context.Destination</DataColumn>
+      <DataColumn TItem="ShipmentDto" Title="ETA"><span class="tabular-nums">@context.Eta.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="ShipmentDto" Title="Landed cost" Numeric="true"><Amount Value="@context.TotalLandedCost" Currency="USD" /></DataColumn>
+      <DataColumn TItem="ShipmentDto" Title="Status"><StatusBadge Tone="@Tone(context.Status)" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="ShipmentDto" Title="Action">
+        @if (context.Status == ShipmentStatus.Planned)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => DispatchAsync(context.Id)">Dispatch</Button>
+        }
+        else if (context.Status == ShipmentStatus.Dispatched)
+        {
+          <Button Variant="primary" Size="sm" OnClick="() => DeliverAsync(context.Id)">Deliver</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<ShipmentDto>? _shipments;
+  private List<CarrierDto> _carriers = [];
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _tracking = string.Empty, _origin = string.Empty, _dest = string.Empty;
+  private Guid _carrierId;
+  private decimal _freight = 250m, _customs = 50m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var sTask = Sender.Send(new GetShipmentsQuery());
+    var cTask = Sender.Send(new GetCarriersQuery());
+    await Task.WhenAll(sTask, cTask);
+    if (sTask.Result.IsSuccess) _shipments = sTask.Result.Value.ToList();
+    if (cTask.Result.IsSuccess) _carriers = cTask.Result.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateShipmentCommand(_tracking, _carrierId, _origin, _dest, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), _freight, _customs));
+    if (r.IsSuccess) { Toasts.Success("Shipment booked", r.Value.TrackingNumber); _tracking = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+
+  private async Task DispatchAsync(Guid id) { var r = await Sender.Send(new DispatchShipmentCommand(id)); if (r.IsSuccess) { Toasts.Success("Dispatched"); await LoadAsync(); } }
+  private async Task DeliverAsync(Guid id) { var r = await Sender.Send(new DeliverShipmentCommand(id)); if (r.IsSuccess) { Toasts.Success("Delivered"); await LoadAsync(); } }
+
+  private static string Tone(ShipmentStatus s) => s switch
+  {
+    ShipmentStatus.Delivered => "success",
+    ShipmentStatus.Dispatched => "info",
+    ShipmentStatus.Delayed => "warning",
+    _ => "neutral"
+  };
+}

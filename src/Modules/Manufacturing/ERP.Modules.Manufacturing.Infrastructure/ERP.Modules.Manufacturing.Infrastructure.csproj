@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Manufacturing.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.Manufacturing.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Manufacturing.Application\ERP.Modules.Manufacturing.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Manufacturing.Contracts\ERP.Modules.Manufacturing.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Manufacturing.Domain\ERP.Modules.Manufacturing.Domain.csproj" />
+  </ItemGroup>
+</Project>

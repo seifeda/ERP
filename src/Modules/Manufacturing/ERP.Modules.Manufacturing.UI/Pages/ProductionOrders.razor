@@ -1,0 +1,119 @@
+@page "/manufacturing/orders"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Production Orders — Ledger ERP</PageTitle>
+
+<PageHeader Title="Production orders"
+            Description="Plan, release, and complete manufacturing runs into finished goods inventory.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New production order")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="New production order">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="BOM" For="mo-bom">
+          <select id="mo-bom" class="erp-select" @bind="_bomId">
+            <option value="@Guid.Empty">Select BOM...</option>
+            @foreach (var b in _boms) { <option value="@b.Id">@b.Code — @b.ProductLabel</option> }
+          </select>
+        </FormField>
+        <FormField Label="Output warehouse" For="mo-wh">
+          <select id="mo-wh" class="erp-select" @bind="_warehouseId">
+            <option value="@Guid.Empty">Select warehouse...</option>
+            @foreach (var w in _warehouses) { <option value="@w.Id">@w.Code — @w.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Target quantity" For="mo-qty"><input id="mo-qty" type="number" step="1" min="1" class="erp-input tabular-nums" @bind="_targetQty" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Plan order</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="ProductionOrderDto" Items="_orders" Loading="_loading" EmptyTitle="No production orders" EmptyDescription="Plan a production order from an active BOM.">
+    <ChildContent>
+      <DataColumn TItem="ProductionOrderDto" Title="Order #"><span class="mono">@context.OrderNumber</span></DataColumn>
+      <DataColumn TItem="ProductionOrderDto" Title="BOM"><span class="mono">@context.BomCode</span></DataColumn>
+      <DataColumn TItem="ProductionOrderDto" Title="Product">@context.ProductLabel</DataColumn>
+      <DataColumn TItem="ProductionOrderDto" Title="Target" Numeric="true"><Amount Value="@context.TargetQty" /></DataColumn>
+      <DataColumn TItem="ProductionOrderDto" Title="Completed" Numeric="true"><Amount Value="@context.CompletedQty" /></DataColumn>
+      <DataColumn TItem="ProductionOrderDto" Title="Status"><StatusBadge Tone="@Tone(context.Status)" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="ProductionOrderDto" Title="Action">
+        @if (context.Status == ProductionOrderStatus.Planned)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => ReleaseAsync(context.Id)">Release</Button>
+        }
+        else if (context.Status == ProductionOrderStatus.Released)
+        {
+          <Button Variant="primary" Size="sm" OnClick="() => CompleteAsync(context)">Complete</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<ProductionOrderDto>? _orders;
+  private List<BomDto> _boms = [];
+  private List<WarehouseDto> _warehouses = [];
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private Guid _bomId, _warehouseId;
+  private decimal _targetQty = 10m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var oTask = Sender.Send(new GetProductionOrdersQuery());
+    var bTask = Sender.Send(new GetBomsQuery());
+    var wTask = Sender.Send(new GetWarehousesQuery());
+    await Task.WhenAll(oTask, bTask, wTask);
+    if (oTask.Result.IsSuccess) _orders = oTask.Result.Value.ToList();
+    if (bTask.Result.IsSuccess) _boms = bTask.Result.Value.ToList();
+    if (wTask.Result.IsSuccess) _warehouses = wTask.Result.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateProductionOrderCommand(_bomId, _warehouseId, _targetQty));
+    if (r.IsSuccess) { Toasts.Success("Order planned", r.Value.OrderNumber); _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+
+  private async Task ReleaseAsync(Guid id)
+  {
+    var r = await Sender.Send(new ReleaseProductionOrderCommand(id));
+    if (r.IsSuccess) { Toasts.Success("Order released"); await LoadAsync(); } else _error = r.Error.Message;
+  }
+
+  private async Task CompleteAsync(ProductionOrderDto o)
+  {
+    var r = await Sender.Send(new CompleteProductionOrderCommand(o.Id, o.TargetQty, 0m));
+    if (r.IsSuccess) { Toasts.Success("Production completed", $"{o.TargetQty:N0} units received into inventory"); await LoadAsync(); } else _error = r.Error.Message;
+  }
+
+  private static string Tone(ProductionOrderStatus s) => s switch
+  {
+    ProductionOrderStatus.Completed => "success",
+    ProductionOrderStatus.Released => "info",
+    _ => "neutral"
+  };
+}

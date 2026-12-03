@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Quality.UI</RootNamespace>
+    <AssemblyName>ERP.Modules.Quality.UI</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" VersionOverride="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.UI\ERP.UI.csproj" />
+    <ProjectReference Include="..\..\Inventory\ERP.Modules.Inventory.Application\ERP.Modules.Inventory.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Quality.Application\ERP.Modules.Quality.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Quality.Contracts\ERP.Modules.Quality.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Quality.Domain\ERP.Modules.Quality.Domain.csproj" />
+  </ItemGroup>
+</Project>

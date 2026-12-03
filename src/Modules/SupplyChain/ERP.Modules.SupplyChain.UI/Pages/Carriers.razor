@@ -1,0 +1,61 @@
+@page "/supplychain/carriers"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Carriers — Ledger ERP</PageTitle>
+
+<PageHeader Title="Carriers" Description="Freight and 3PL logistics partners.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add carrier")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="New carrier">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Carrier name" For="cr-name"><input id="cr-name" class="erp-input" @bind="_name" placeholder="Ethiopian Cargo" /></FormField>
+        <FormField Label="SCAC code" For="cr-scac"><input id="cr-scac" class="erp-input mono" @bind="_scac" placeholder="ETHC" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="CarrierDto" Items="_carriers" Loading="_loading" EmptyTitle="No carriers" EmptyDescription="Add a carrier before booking shipments.">
+    <ChildContent>
+      <DataColumn TItem="CarrierDto" Title="SCAC"><span class="mono">@context.ScacCode</span></DataColumn>
+      <DataColumn TItem="CarrierDto" Title="Name">@context.Name</DataColumn>
+      <DataColumn TItem="CarrierDto" Title="Status"><StatusBadge Tone="success" Label="@(context.IsActive ? "Active" : "Inactive")" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<CarrierDto>? _carriers;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _name = string.Empty, _scac = string.Empty;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetCarriersQuery()); if (r.IsSuccess) _carriers = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateCarrierCommand(_name, _scac));
+    if (r.IsSuccess) { Toasts.Success("Carrier created", r.Value.ScacCode); _name = string.Empty; _scac = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

@@ -1,0 +1,99 @@
+@page "/quality/inspections"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Quality Inspections — Ledger ERP</PageTitle>
+
+<PageHeader Title="Quality inspections"
+            Description="Incoming, in-process, and final quality checks. Failed checks automatically open an NCR.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Record inspection")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="Record inspection">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Stock item" For="qc-item">
+          <select id="qc-item" class="erp-select" @bind="_itemId">
+            <option value="@Guid.Empty">Select SKU...</option>
+            @foreach (var i in _items) { <option value="@i.Id">@i.Sku — @i.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Stage" For="qc-stage">
+          <select id="qc-stage" class="erp-select" @bind="_stage">
+            @foreach (var s in Enum.GetValues<InspectionStage>()) { <option value="@s">@s</option> }
+          </select>
+        </FormField>
+        <FormField Label="Reference (PO / MO / Lot)" For="qc-ref"><input id="qc-ref" class="erp-input" @bind="_ref" placeholder="GR-202612-0001" /></FormField>
+        <FormField Label="Result" For="qc-res">
+          <select id="qc-res" class="erp-select" @bind="_result">
+            <option value="@InspectionResult.Passed">Passed</option>
+            <option value="@InspectionResult.Failed">Failed</option>
+          </select>
+        </FormField>
+        <FormField Label="Notes" For="qc-notes"><input id="qc-notes" class="erp-input" @bind="_notes" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save inspection</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="InspectionDto" Items="_inspections" Loading="_loading" EmptyTitle="No inspections recorded" EmptyDescription="Record an incoming or final inspection.">
+    <ChildContent>
+      <DataColumn TItem="InspectionDto" Title="Number"><span class="mono">@context.InspectionNumber</span></DataColumn>
+      <DataColumn TItem="InspectionDto" Title="Item">@context.ItemLabel</DataColumn>
+      <DataColumn TItem="InspectionDto" Title="Stage">@context.Stage</DataColumn>
+      <DataColumn TItem="InspectionDto" Title="Reference"><span class="mono">@context.ReferenceNumber</span></DataColumn>
+      <DataColumn TItem="InspectionDto" Title="Result">
+        <StatusBadge Tone="@(context.Result == InspectionResult.Passed ? "success" : "danger")" Label="@context.Result.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="InspectionDto" Title="Inspected at"><span class="tabular-nums">@context.InspectedAt.ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<InspectionDto>? _inspections;
+  private List<StockItemDto> _items = [];
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private Guid _itemId;
+  private InspectionStage _stage = InspectionStage.Incoming;
+  private InspectionResult _result = InspectionResult.Passed;
+  private string _ref = string.Empty;
+  private string? _notes;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var iTask = Sender.Send(new GetInspectionsQuery());
+    var sTask = Sender.Send(new GetStockOverviewQuery());
+    await Task.WhenAll(iTask, sTask);
+    if (iTask.Result.IsSuccess) _inspections = iTask.Result.Value.ToList();
+    if (sTask.Result.IsSuccess) _items = sTask.Result.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var item = _items.FirstOrDefault(i => i.Id == _itemId);
+    var r = await Sender.Send(new RecordInspectionCommand(_itemId, item?.Name ?? "Item", _stage, _ref, _result, _notes));
+    if (r.IsSuccess) { Toasts.Success("Inspection recorded", r.Value.InspectionNumber); _ref = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

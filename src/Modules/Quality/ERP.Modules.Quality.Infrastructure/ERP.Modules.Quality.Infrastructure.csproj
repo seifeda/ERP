@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Quality.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.Quality.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Quality.Application\ERP.Modules.Quality.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Quality.Contracts\ERP.Modules.Quality.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Quality.Domain\ERP.Modules.Quality.Domain.csproj" />
+  </ItemGroup>
+</Project>

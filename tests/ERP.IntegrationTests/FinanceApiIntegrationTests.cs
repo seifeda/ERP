@@ -131,6 +131,53 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
 
         var shipRes = await client.PostAsync($"/api/v1/sales/orders/{so.Id}/ship", null);
         shipRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // Phase 3: Manufacturing + Quality + Supply Chain
+        var bomRes = await client.PostAsJsonAsync("/api/v1/manufacturing/boms", new
+        {
+            Code = "BOM-01",
+            ProductStockItemId = sku.Id,
+            ProductLabel = "Industrial Bearing",
+            Lines = new[] { new { ComponentStockItemId = sku.Id, ComponentLabel = "Steel Ring", QtyRequired = 1m } }
+        });
+        bomRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var bom = await bomRes.Content.ReadFromJsonAsync<IdDto>();
+
+        var moRes = await client.PostAsJsonAsync("/api/v1/manufacturing/orders", new
+        {
+            BomId = bom!.Id,
+            WarehouseId = wh.Id,
+            TargetQty = 5m
+        });
+        moRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var qcRes = await client.PostAsJsonAsync("/api/v1/quality/inspections", new
+        {
+            StockItemId = sku.Id,
+            ItemLabel = "Industrial Bearing",
+            Stage = 1,
+            ReferenceNumber = "GR-001",
+            Result = 2,
+            Notes = "Surface scratch"
+        });
+        qcRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var carrierRes = await client.PostAsJsonAsync("/api/v1/supplychain/carriers", new { Name = "Ethio Cargo", ScacCode = "ETHC" });
+        carrierRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var carrier = await carrierRes.Content.ReadFromJsonAsync<IdDto>();
+
+        var trkRes = await client.PostAsJsonAsync("/api/v1/supplychain/shipments", new
+        {
+            TrackingNumber = "TRK-100",
+            CarrierId = carrier!.Id,
+            Origin = "Djibouti",
+            Destination = "Addis Ababa",
+            Eta = "2026-12-15",
+            FreightCost = 200m,
+            CustomsDuty = 50m,
+            InsuranceCost = 25m
+        });
+        trkRes.StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
     private sealed record IdDto(Guid Id);

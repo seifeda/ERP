@@ -1,0 +1,65 @@
+@page "/quality/ncrs"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>NCR & CAPA — Ledger ERP</PageTitle>
+
+<PageHeader Title="Non-conformance reports & CAPA"
+            Description="Track quality failures, root-cause investigations, and corrective/preventive actions." />
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_closingNcr is not null)
+{
+  <Panel Title="@($"Close CAPA for {_closingNcr.NcrNumber}")">
+    <div class="erp-form">
+      <FormField Label="Root cause" For="ncr-rc"><input id="ncr-rc" class="erp-input" @bind="_rootCause" /></FormField>
+      <FormField Label="Corrective & preventive action" For="ncr-ca"><input id="ncr-ca" class="erp-input" @bind="_action" /></FormField>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CloseCapaAsync">Close NCR</Button>
+        <Button Variant="secondary" OnClick="() => _closingNcr = null">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="NcrDto" Items="_ncrs" Loading="_loading" EmptyTitle="No non-conformance reports" EmptyDescription="Failed quality inspections automatically raise an NCR here.">
+    <ChildContent>
+      <DataColumn TItem="NcrDto" Title="NCR #"><span class="mono">@context.NcrNumber</span></DataColumn>
+      <DataColumn TItem="NcrDto" Title="Defect"><span class="mono">@context.DefectCode</span></DataColumn>
+      <DataColumn TItem="NcrDto" Title="Severity">@context.Severity</DataColumn>
+      <DataColumn TItem="NcrDto" Title="Status">
+        <StatusBadge Tone="@(context.Status == NcrStatus.Closed ? "success" : "warning")" Label="@context.Status.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="NcrDto" Title="Action">
+        @if (context.Status != NcrStatus.Closed)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => { _closingNcr = context; _rootCause = string.Empty; _action = string.Empty; }">Close CAPA</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<NcrDto>? _ncrs;
+  private NcrDto? _closingNcr;
+  private bool _loading = true, _busy;
+  private string? _error;
+  private string _rootCause = string.Empty, _action = string.Empty;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetNcrsQuery()); if (r.IsSuccess) _ncrs = r.Value.ToList(); _loading = false; }
+
+  private async Task CloseCapaAsync()
+  {
+    if (_closingNcr is null) return;
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CloseNcrCommand(_closingNcr.Id, _rootCause, _action));
+    if (r.IsSuccess) { Toasts.Success("CAPA closed"); _closingNcr = null; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

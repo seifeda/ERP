@@ -17,6 +17,12 @@
     <ProjectReference Include="..\Modules\Procurement\ERP.Modules.Procurement.UI\ERP.Modules.Procurement.UI.csproj" />
     <ProjectReference Include="..\Modules\Sales\ERP.Modules.Sales.Infrastructure\ERP.Modules.Sales.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Sales\ERP.Modules.Sales.UI\ERP.Modules.Sales.UI.csproj" />
+    <ProjectReference Include="..\Modules\Manufacturing\ERP.Modules.Manufacturing.Infrastructure\ERP.Modules.Manufacturing.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Manufacturing\ERP.Modules.Manufacturing.UI\ERP.Modules.Manufacturing.UI.csproj" />
+    <ProjectReference Include="..\Modules\Quality\ERP.Modules.Quality.Infrastructure\ERP.Modules.Quality.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Quality\ERP.Modules.Quality.UI\ERP.Modules.Quality.UI.csproj" />
+    <ProjectReference Include="..\Modules\SupplyChain\ERP.Modules.SupplyChain.Infrastructure\ERP.Modules.SupplyChain.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\SupplyChain\ERP.Modules.SupplyChain.UI\ERP.Modules.SupplyChain.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />

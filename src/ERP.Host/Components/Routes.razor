@@ -2,10 +2,13 @@
 @using ERP.Modules.Inventory.UI.Pages
 @using ERP.Modules.Procurement.UI.Pages
 @using ERP.Modules.Sales.UI.Pages
+@using ERP.Modules.Manufacturing.UI.Pages
+@using ERP.Modules.Quality.UI.Pages
+@using ERP.Modules.SupplyChain.UI.Pages
 @using ERP.Modules.Identity.UI.Pages
 
 <Router AppAssembly="typeof(Program).Assembly"
-        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(PurchaseOrders).Assembly, typeof(Orders).Assembly, typeof(Users).Assembly }">
+        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(PurchaseOrders).Assembly, typeof(Orders).Assembly, typeof(ProductionOrders).Assembly, typeof(Inspections).Assembly, typeof(Shipments).Assembly, typeof(Users).Assembly }">
   <Found Context="routeData">
     <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
     <FocusOnNavigate RouteData="routeData" Selector="h1" />

@@ -18,6 +18,15 @@ using ERP.Modules.Procurement.UI.Pages;
 using ERP.Modules.Sales.Infrastructure;
 using ERP.Modules.Sales.Infrastructure.Persistence;
 using ERP.Modules.Sales.UI.Pages;
+using ERP.Modules.Manufacturing.Infrastructure;
+using ERP.Modules.Manufacturing.Infrastructure.Persistence;
+using ERP.Modules.Manufacturing.UI.Pages;
+using ERP.Modules.Quality.Infrastructure;
+using ERP.Modules.Quality.Infrastructure.Persistence;
+using ERP.Modules.Quality.UI.Pages;
+using ERP.Modules.SupplyChain.Infrastructure;
+using ERP.Modules.SupplyChain.Infrastructure.Persistence;
+using ERP.Modules.SupplyChain.UI.Pages;
 using ERP.UI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -80,6 +89,9 @@ IModule[] modules =
     new InventoryModule(),
     new ProcurementModule(),
     new SalesModule(),
+    new ManufacturingModule(),
+    new QualityModule(),
+    new SupplyChainModule(),
     new IdentityModule()
 ];
 
@@ -177,6 +189,9 @@ if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
     await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<ProcurementDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<ManufacturingDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<QualityDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<SupplyChainDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.EnsureCreatedAsync();
 }
 
@@ -217,6 +232,9 @@ app.MapRazorComponents<App>()
         typeof(StockOverview).Assembly,
         typeof(PurchaseOrders).Assembly,
         typeof(Orders).Assembly,
+        typeof(ProductionOrders).Assembly,
+        typeof(Inspections).Assembly,
+        typeof(Shipments).Assembly,
         typeof(Users).Assembly);
 
 app.Run();

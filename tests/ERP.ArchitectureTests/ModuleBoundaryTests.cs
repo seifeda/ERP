@@ -171,4 +171,24 @@ public sealed class ModuleBoundaryTests
         procResult.IsSuccessful.ShouldBeTrue();
         salesResult.IsSuccessful.ShouldBeTrue();
     }
+
+    [Fact]
+    public void Phase3OperationsModules_ShouldRemainIsolatedFromEachOther()
+    {
+        var mfg = Types.InAssembly(typeof(ERP.Modules.Manufacturing.Infrastructure.ManufacturingModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Quality", "ERP.Modules.SupplyChain", "ERP.Modules.Finance", "ERP.Modules.Inventory.Infrastructure")
+            .GetResult();
+
+        var qual = Types.InAssembly(typeof(ERP.Modules.Quality.Infrastructure.QualityModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Manufacturing", "ERP.Modules.SupplyChain", "ERP.Modules.Finance")
+            .GetResult();
+
+        var sc = Types.InAssembly(typeof(ERP.Modules.SupplyChain.Infrastructure.SupplyChainModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Manufacturing", "ERP.Modules.Quality", "ERP.Modules.Finance")
+            .GetResult();
+
+        mfg.IsSuccessful.ShouldBeTrue();
+        qual.IsSuccessful.ShouldBeTrue();
+        sc.IsSuccessful.ShouldBeTrue();
+    }
 }

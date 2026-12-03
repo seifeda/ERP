@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.SupplyChain.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.SupplyChain.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.SupplyChain.Application\ERP.Modules.SupplyChain.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.SupplyChain.Contracts\ERP.Modules.SupplyChain.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.SupplyChain.Domain\ERP.Modules.SupplyChain.Domain.csproj" />
+  </ItemGroup>
+</Project>
