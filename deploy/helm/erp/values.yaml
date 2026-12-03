@@ -1,0 +1,43 @@
+replicaCount: 3
+
+image:
+  repository: ghcr.io/seifeda/erp-host
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: true
+  className: nginx
+  host: erp.example.com
+  tlsSecretName: erp-tls
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 15
+  targetCPUUtilizationPercentage: 70
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1536Mi
+
+config:
+  ASPNETCORE_ENVIRONMENT: Production
+  Database__Provider: PostgreSQL
+  Cache__Provider: Redis
+  Messaging__Transport: Kafka
+  Authentication__Mode: Oidc
+  OpenTelemetry__OtlpEndpoint: http://otel-collector.observability:4317
+
+externalSecrets:
+  secretStoreName: vault-backend
+  remoteSecretPath: erp/prod/app

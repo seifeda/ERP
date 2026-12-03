@@ -1,0 +1,6 @@
+apiVersion: v2
+name: erp
+description: Enterprise ERP Modular Monolith (.NET 10, Blazor, PostgreSQL, Redis, Kafka)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

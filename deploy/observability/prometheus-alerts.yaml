@@ -1,0 +1,46 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: erp-alerts
+  namespace: observability
+spec:
+  groups:
+    - name: erp.executive-health
+      rules:
+        - alert: ErpHighHttp5xxRate
+          expr: |
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5..",service_name="ERP.Host"}[5m]))
+            /
+            sum(rate(http_server_request_duration_seconds_count{service_name="ERP.Host"}[5m])) > 0.01
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ERP HTTP 5xx error rate exceeds 1%"
+
+        - alert: ErpHighApiLatencyP95
+          expr: |
+            histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket{service_name="ERP.Host"}[5m])) by (le)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ERP p95 API latency exceeds 500ms"
+
+    - name: erp.messaging-and-storage
+      rules:
+        - alert: ErpOutboxBacklogHigh
+          expr: outbox_pending_messages > 1000
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ERP Transactional Outbox backlog exceeds 1000 pending messages"
+
+        - alert: ErpKafkaConsumerLagHigh
+          expr: kafka_consumergroup_lag > 5000
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ERP Kafka consumer group lag is elevated"

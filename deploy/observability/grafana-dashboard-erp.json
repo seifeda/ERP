@@ -1,0 +1,38 @@
+{
+  "title": "ERP Executive Health & Observability",
+  "uid": "erp-exec-health",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "HTTP 5xx Rate (%)",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~\"5..\",service_name=\"ERP.Host\"}[5m])) / sum(rate(http_server_request_duration_seconds_count{service_name=\"ERP.Host\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "API Latency p95 / p99 (s)",
+      "gridPos": { "x": 6, "y": 0, "w": 10, "h": 6 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket{service_name=\"ERP.Host\"}[5m])) by (le))", "legendFormat": "p95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(http_server_request_duration_seconds_bucket{service_name=\"ERP.Host\"}[5m])) by (le))", "legendFormat": "p99" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "PostgreSQL Active Connections",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 6 },
+      "targets": [
+        { "expr": "pg_stat_activity_count{datname=\"erp\"}" }
+      ]
+    }
+  ]
+}
