@@ -6,6 +6,7 @@ using ERP.Modules.Inventory.Application.Warehouses;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Inventory.Infrastructure.Endpoints;
 using ERP.Modules.Inventory.Infrastructure.Persistence;
+using ERP.Modules.Inventory.Infrastructure.Services;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Modules;
 using ERP.SharedKernel.Results;
@@ -45,6 +46,8 @@ public sealed class InventoryModule : IModule
         services.AddScoped<IRequestHandler<AdjustStockCommand, Result>, AdjustStockHandler>();
         services.AddScoped<IRequestHandler<GetStockOverviewQuery, Result<IReadOnlyList<StockItemDto>>>, GetStockOverviewHandler>();
         services.AddScoped<IRequestHandler<GetStockMovementsQuery, Result<IReadOnlyList<StockMovementDto>>>, GetStockMovementsHandler>();
+
+        services.AddScoped<IInventoryStockContract, InventoryStockContractService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

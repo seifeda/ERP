@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Procurement.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.Procurement.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Procurement.Application\ERP.Modules.Procurement.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Procurement.Contracts\ERP.Modules.Procurement.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Procurement.Domain\ERP.Modules.Procurement.Domain.csproj" />
+  </ItemGroup>
+</Project>

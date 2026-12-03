@@ -1,0 +1,15 @@
+using ERP.Modules.Sales.Domain.Customers;
+using ERP.Modules.Sales.Domain.Orders;
+using ERP.SharedKernel.Messaging;
+using Microsoft.EntityFrameworkCore;
+
+namespace ERP.Modules.Sales.Application.Abstractions;
+
+public interface ISalesDbContext
+{
+    DbSet<Customer> Customers { get; }
+    DbSet<SalesOrder> SalesOrders { get; }
+
+    void StageIntegrationEvent(IIntegrationEvent integrationEvent);
+    Task<int> SaveChangesAsync(CancellationToken ct = default);
+}

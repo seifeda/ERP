@@ -1,0 +1,165 @@
+@page "/sales/orders"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Sales Orders — Ledger ERP</PageTitle>
+
+<PageHeader Title="Sales orders"
+            Description="Create sales orders, validate customer credit limits, reserve inventory, and ship.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New sales order")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New sales order">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Customer" For="so-cust">
+          <select id="so-cust" class="erp-select" @bind="_customerId">
+            <option value="@Guid.Empty">Select customer...</option>
+            @foreach (var c in _customers)
+            {
+              <option value="@c.Id">@c.Code — @c.Name</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Fulfillment warehouse" For="so-wh">
+          <select id="so-wh" class="erp-select" @bind="_warehouseId">
+            <option value="@Guid.Empty">Select warehouse...</option>
+            @foreach (var w in _warehouses)
+            {
+              <option value="@w.Id">@w.Code — @w.Name</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Stock item" For="so-item">
+          <select id="so-item" class="erp-select" @bind="_itemId">
+            <option value="@Guid.Empty">Select SKU...</option>
+            @foreach (var i in _items)
+            {
+              <option value="@i.Id">@i.Sku — @i.Name (Avail: @i.TotalAvailable.ToString("N0"))</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Quantity" For="so-qty"><input id="so-qty" type="number" step="1" min="1" class="erp-input tabular-nums" @bind="_qty" /></FormField>
+        <FormField Label="Unit price" For="so-price"><input id="so-price" type="number" step="0.01" min="0" class="erp-input tabular-nums" @bind="_unitPrice" /></FormField>
+        <FormField Label="Discount %" For="so-disc"><input id="so-disc" type="number" step="0.5" min="0" max="100" class="erp-input tabular-nums" @bind="_discountPct" /></FormField>
+      </FieldGrid>
+
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save draft order</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="SalesOrderDto" Items="_orders" Loading="_loading" EmptyTitle="No sales orders yet" EmptyDescription="Create a sales order to reserve stock and fulfill customer demand.">
+    <ChildContent>
+      <DataColumn TItem="SalesOrderDto" Title="Order #" SortBy="x => x.OrderNumber"><span class="mono">@context.OrderNumber</span></DataColumn>
+      <DataColumn TItem="SalesOrderDto" Title="Customer" SortBy="x => x.CustomerName">@context.CustomerName</DataColumn>
+      <DataColumn TItem="SalesOrderDto" Title="Date" SortBy="x => x.OrderDate"><span class="tabular-nums">@context.OrderDate.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="SalesOrderDto" Title="Total" Numeric="true"><Amount Value="@context.TotalAmount" Currency="@context.Currency" /></DataColumn>
+      <DataColumn TItem="SalesOrderDto" Title="Status"><StatusBadge Tone="@StatusTone(context.Status)" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="SalesOrderDto" Title="Action">
+        @if (context.Status == SalesOrderStatus.Draft)
+        {
+          <Button Variant="primary" Size="sm" OnClick="() => ConfirmAsync(context.Id)">Confirm & reserve</Button>
+        }
+        else if (context.Status == SalesOrderStatus.Confirmed)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => ShipAsync(context.Id)">Mark shipped</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<SalesOrderDto>? _orders;
+  private List<CustomerDto> _customers = [];
+  private List<WarehouseDto> _warehouses = [];
+  private List<StockItemDto> _items = [];
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _busy;
+  private string? _error;
+
+  private Guid _customerId;
+  private Guid _warehouseId;
+  private Guid _itemId;
+  private decimal _qty = 2m;
+  private decimal _unitPrice = 75m;
+  private decimal _discountPct;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var oTask = Sender.Send(new GetSalesOrdersQuery());
+    var cTask = Sender.Send(new GetCustomersQuery());
+    var wTask = Sender.Send(new GetWarehousesQuery());
+    var iTask = Sender.Send(new GetStockOverviewQuery());
+    await Task.WhenAll(oTask, cTask, wTask, iTask);
+
+    if (oTask.Result.IsSuccess) _orders = oTask.Result.Value.ToList();
+    if (cTask.Result.IsSuccess) _customers = cTask.Result.Value.ToList();
+    if (wTask.Result.IsSuccess) _warehouses = wTask.Result.Value.ToList();
+    if (iTask.Result.IsSuccess) _items = iTask.Result.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true;
+    _error = null;
+    var item = _items.FirstOrDefault(i => i.Id == _itemId);
+    var res = await Sender.Send(new CreateSalesOrderCommand(
+      _customerId, _warehouseId, DateOnly.FromDateTime(DateTime.UtcNow), "USD",
+      [new SalesOrderLineInput(_itemId, item?.Name ?? "Item", _qty, _unitPrice, _discountPct)]));
+
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Sales order created", res.Value.OrderNumber);
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else _error = res.Error.Message;
+    _busy = false;
+  }
+
+  private async Task ConfirmAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new ConfirmSalesOrderCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Order confirmed & stock reserved"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private async Task ShipAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new ShipSalesOrderCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Order shipped"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private static string StatusTone(SalesOrderStatus s) => s switch
+  {
+    SalesOrderStatus.Shipped => "success",
+    SalesOrderStatus.Confirmed => "info",
+    _ => "neutral"
+  };
+}

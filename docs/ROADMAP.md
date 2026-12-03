@@ -98,6 +98,6 @@ Helm chart + ArgoCD, HPA, ExternalSecrets, Grafana dashboards + alert rules, loa
 | 0 Foundation | Done |
 | 1 Finance (GL, AP/AR, Statements, Bank Reconciliation) | Implemented |
 | 1 Identity & Admin (Tenants, Users, Roles) | Implemented |
-| 2 Inventory & Warehousing (Warehouses, SKUs, Balances, Movements) | Implemented |
-| 2 Next (Procurement, Sales & Order Saga) | Next |
-| 3–6 | Planned |
+| 2 Supply Side (Inventory, Procurement, Sales & Order Fulfillment) | Implemented |
+| 3 Operations (Manufacturing, Quality, Supply Chain, Integrations ACL) | Next |
+| 4–6 | Planned |

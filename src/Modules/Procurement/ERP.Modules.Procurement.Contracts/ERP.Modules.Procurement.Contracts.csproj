@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Procurement.Contracts</RootNamespace>
+    <AssemblyName>ERP.Modules.Procurement.Contracts</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.SharedKernel\ERP.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

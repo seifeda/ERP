@@ -1,0 +1,39 @@
+@page "/procurement/receipts"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>Goods Receipts — Ledger ERP</PageTitle>
+
+<PageHeader Title="Goods receipts"
+            Description="Inbound warehouse receipts matched against approved purchase orders.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+  </Actions>
+</PageHeader>
+
+<Panel NoPadding="true">
+  <DataTable TItem="GoodsReceiptDto" Items="_receipts" Loading="_loading" EmptyTitle="No goods receipts yet" EmptyDescription="Receive an approved purchase order to record a goods receipt.">
+    <ChildContent>
+      <DataColumn TItem="GoodsReceiptDto" Title="Receipt" SortBy="x => x.ReceiptNumber"><span class="mono">@context.ReceiptNumber</span></DataColumn>
+      <DataColumn TItem="GoodsReceiptDto" Title="PO Number" SortBy="x => x.PoNumber"><span class="mono">@context.PoNumber</span></DataColumn>
+      <DataColumn TItem="GoodsReceiptDto" Title="Qty received" Numeric="true"><Amount Value="@context.QuantityReceived" /></DataColumn>
+      <DataColumn TItem="GoodsReceiptDto" Title="Value" Numeric="true"><Amount Value="@context.TotalValue" Currency="USD" /></DataColumn>
+      <DataColumn TItem="GoodsReceiptDto" Title="Received at"><span class="tabular-nums">@context.ReceivedAt.ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<GoodsReceiptDto>? _receipts;
+  private bool _loading = true;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetGoodsReceiptsQuery());
+    if (res.IsSuccess) _receipts = res.Value.ToList();
+    _loading = false;
+  }
+}

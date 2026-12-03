@@ -142,4 +142,33 @@ public sealed class ModuleBoundaryTests
 
         result.IsSuccessful.ShouldBeTrue();
     }
+
+    [Fact]
+    public void ProcurementAndSales_ShouldNotReference_InventoryInternals()
+    {
+        var procResult = Types.InAssembly(typeof(ERP.Modules.Procurement.Infrastructure.ProcurementModule).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Inventory.Domain",
+                "ERP.Modules.Inventory.Application",
+                "ERP.Modules.Inventory.Infrastructure",
+                "ERP.Modules.Sales.Domain",
+                "ERP.Modules.Sales.Application",
+                "ERP.Modules.Sales.Infrastructure")
+            .GetResult();
+
+        var salesResult = Types.InAssembly(typeof(ERP.Modules.Sales.Infrastructure.SalesModule).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Inventory.Domain",
+                "ERP.Modules.Inventory.Application",
+                "ERP.Modules.Inventory.Infrastructure",
+                "ERP.Modules.Procurement.Domain",
+                "ERP.Modules.Procurement.Application",
+                "ERP.Modules.Procurement.Infrastructure")
+            .GetResult();
+
+        procResult.IsSuccessful.ShouldBeTrue();
+        salesResult.IsSuccessful.ShouldBeTrue();
+    }
 }

@@ -1,0 +1,92 @@
+@page "/sales/customers"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Customers — Ledger ERP</PageTitle>
+
+<PageHeader Title="Customers"
+            Description="Customer master records, credit limits, and payment terms.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add customer")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New customer">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Code" For="c-code"><input id="c-code" class="erp-input mono" @bind="_code" placeholder="CUST-001" /></FormField>
+        <FormField Label="Customer name" For="c-name"><input id="c-name" class="erp-input" @bind="_name" placeholder="Ethio Retail Group" /></FormField>
+        <FormField Label="Credit limit" For="c-limit"><input id="c-limit" type="number" step="100" min="0" class="erp-input tabular-nums" @bind="_creditLimit" /></FormField>
+        <FormField Label="Payment terms" For="c-terms"><input id="c-terms" class="erp-input mono" @bind="_terms" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save customer</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="CustomerDto" Items="_customers" Loading="_loading" EmptyTitle="No customers yet" EmptyDescription="Add a customer before creating sales orders.">
+    <ChildContent>
+      <DataColumn TItem="CustomerDto" Title="Code" SortBy="x => x.Code"><span class="mono">@context.Code</span></DataColumn>
+      <DataColumn TItem="CustomerDto" Title="Name" SortBy="x => x.Name">@context.Name</DataColumn>
+      <DataColumn TItem="CustomerDto" Title="Terms"><span class="mono">@context.PaymentTerms</span></DataColumn>
+      <DataColumn TItem="CustomerDto" Title="Credit limit" Numeric="true"><Amount Value="@context.CreditLimit" Currency="USD" /></DataColumn>
+      <DataColumn TItem="CustomerDto" Title="Exposure" Numeric="true"><Amount Value="@context.CurrentExposure" Currency="USD" /></DataColumn>
+      <DataColumn TItem="CustomerDto" Title="Status">
+        <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? "Active" : "Inactive")" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<CustomerDto>? _customers;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _busy;
+  private string? _error;
+  private string _code = string.Empty;
+  private string _name = string.Empty;
+  private decimal _creditLimit = 10000m;
+  private string _terms = "NET30";
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetCustomersQuery());
+    if (res.IsSuccess) _customers = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new CreateCustomerCommand(_code, _name, _creditLimit, _terms));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Customer created", res.Value.Code);
+      _code = string.Empty;
+      _name = string.Empty;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else _error = res.Error.Message;
+    _busy = false;
+  }
+}

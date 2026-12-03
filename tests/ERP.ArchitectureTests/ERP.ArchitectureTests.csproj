@@ -29,5 +29,7 @@
     <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.Application\ERP.Modules.Inventory.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.Infrastructure\ERP.Modules.Inventory.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.UI\ERP.Modules.Inventory.UI.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Procurement\ERP.Modules.Procurement.Infrastructure\ERP.Modules.Procurement.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Sales\ERP.Modules.Sales.Infrastructure\ERP.Modules.Sales.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

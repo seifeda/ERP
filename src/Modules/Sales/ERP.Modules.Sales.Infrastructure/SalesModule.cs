@@ -1,0 +1,51 @@
+using ERP.BuildingBlocks;
+using ERP.BuildingBlocks.Modules;
+using ERP.Modules.Sales.Application.Abstractions;
+using ERP.Modules.Sales.Application.Customers;
+using ERP.Modules.Sales.Application.Orders;
+using ERP.Modules.Sales.Contracts;
+using ERP.Modules.Sales.Infrastructure.Endpoints;
+using ERP.Modules.Sales.Infrastructure.Persistence;
+using ERP.SharedKernel.Messaging;
+using ERP.SharedKernel.Modules;
+using ERP.SharedKernel.Results;
+using FluentValidation;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ERP.Modules.Sales.Infrastructure;
+
+public sealed class SalesModule : IModule
+{
+    public ModuleDescriptor Descriptor { get; } = new(
+        Name: "Sales",
+        Schema: "sales",
+        BasePath: "/sales",
+        Icon: "layers",
+        Order: 40,
+        Navigation:
+        [
+            new("Sales orders", "/sales/orders", SalesPermissions.OrdersRead),
+            new("Customers", "/sales/customers", SalesPermissions.CustomersRead)
+        ]);
+
+    public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddModuleDbContext<SalesDbContext>(configuration, "sales");
+        services.AddScoped<ISalesDbContext>(sp => sp.GetRequiredService<SalesDbContext>());
+
+        services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
+
+        services.AddScoped<IRequestHandler<CreateCustomerCommand, Result<CustomerDto>>, CreateCustomerHandler>();
+        services.AddScoped<IRequestHandler<GetCustomersQuery, Result<IReadOnlyList<CustomerDto>>>, GetCustomersHandler>();
+
+        services.AddScoped<IRequestHandler<CreateSalesOrderCommand, Result<SalesOrderDto>>, CreateSalesOrderHandler>();
+        services.AddScoped<IRequestHandler<ConfirmSalesOrderCommand, Result>, ConfirmSalesOrderHandler>();
+        services.AddScoped<IRequestHandler<ShipSalesOrderCommand, Result>, ShipSalesOrderHandler>();
+        services.AddScoped<IRequestHandler<GetSalesOrdersQuery, Result<IReadOnlyList<SalesOrderDto>>>, GetSalesOrdersHandler>();
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints) =>
+        endpoints.MapSalesEndpoints();
+}

@@ -12,6 +12,12 @@ using ERP.Modules.Identity.UI.Pages;
 using ERP.Modules.Inventory.Infrastructure;
 using ERP.Modules.Inventory.Infrastructure.Persistence;
 using ERP.Modules.Inventory.UI.Pages;
+using ERP.Modules.Procurement.Infrastructure;
+using ERP.Modules.Procurement.Infrastructure.Persistence;
+using ERP.Modules.Procurement.UI.Pages;
+using ERP.Modules.Sales.Infrastructure;
+using ERP.Modules.Sales.Infrastructure.Persistence;
+using ERP.Modules.Sales.UI.Pages;
 using ERP.UI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -72,6 +78,8 @@ IModule[] modules =
 [
     new FinanceModule(),
     new InventoryModule(),
+    new ProcurementModule(),
+    new SalesModule(),
     new IdentityModule()
 ];
 
@@ -167,6 +175,8 @@ if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<FinanceDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<ProcurementDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<SalesDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.EnsureCreatedAsync();
 }
 
@@ -202,7 +212,12 @@ foreach (var module in modules)
 // Blazor UI
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
-    .AddAdditionalAssemblies(typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(Users).Assembly);
+    .AddAdditionalAssemblies(
+        typeof(ChartOfAccounts).Assembly,
+        typeof(StockOverview).Assembly,
+        typeof(PurchaseOrders).Assembly,
+        typeof(Orders).Assembly,
+        typeof(Users).Assembly);
 
 app.Run();
 

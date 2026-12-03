@@ -81,7 +81,59 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
             ReorderPoint = 5m
         });
         skuRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var wh = await whRes.Content.ReadFromJsonAsync<IdDto>();
+        var sku = await skuRes.Content.ReadFromJsonAsync<IdDto>();
+        wh.ShouldNotBeNull();
+        sku.ShouldNotBeNull();
+
+        var vendorRes = await client.PostAsJsonAsync("/api/v1/procurement/vendors", new { Code = "V-01", Name = "Steel Co" });
+        vendorRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var vendor = await vendorRes.Content.ReadFromJsonAsync<IdDto>();
+
+        var poRes = await client.PostAsJsonAsync("/api/v1/procurement/orders", new
+        {
+            VendorId = vendor!.Id,
+            OrderDate = "2026-12-03",
+            Currency = "USD",
+            Lines = new[] { new { StockItemId = sku.Id, ItemLabel = "Industrial Bearing", Quantity = 10m, UnitPrice = 20m } },
+            ApproveImmediately = true
+        });
+        poRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var po = await poRes.Content.ReadFromJsonAsync<IdDto>();
+
+        var grRes = await client.PostAsJsonAsync("/api/v1/procurement/receipts", new
+        {
+            PurchaseOrderId = po!.Id,
+            WarehouseId = wh.Id,
+            StockItemId = sku.Id,
+            Quantity = 10m
+        });
+        grRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var custRes = await client.PostAsJsonAsync("/api/v1/sales/customers", new { Code = "C-01", Name = "Retail Corp", CreditLimit = 5000m, PaymentTerms = "NET30" });
+        custRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var cust = await custRes.Content.ReadFromJsonAsync<IdDto>();
+
+        var soRes = await client.PostAsJsonAsync("/api/v1/sales/orders", new
+        {
+            CustomerId = cust!.Id,
+            WarehouseId = wh.Id,
+            OrderDate = "2026-12-03",
+            Currency = "USD",
+            Lines = new[] { new { StockItemId = sku.Id, ItemLabel = "Industrial Bearing", Quantity = 4m, UnitPrice = 50m, DiscountPct = 0m } }
+        });
+        soRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var so = await soRes.Content.ReadFromJsonAsync<IdDto>();
+
+        var confirmRes = await client.PostAsync($"/api/v1/sales/orders/{so!.Id}/confirm", null);
+        confirmRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var shipRes = await client.PostAsync($"/api/v1/sales/orders/{so.Id}/ship", null);
+        shipRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
+
+    private sealed record IdDto(Guid Id);
 
     [Fact]
     public async Task PermissionGuard_BlocksMissingPermission()

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Procurement.Application</RootNamespace>
+    <AssemblyName>ERP.Modules.Procurement.Application</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.SharedKernel\ERP.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\Inventory\ERP.Modules.Inventory.Contracts\ERP.Modules.Inventory.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Procurement.Domain\ERP.Modules.Procurement.Domain.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Procurement.Contracts\ERP.Modules.Procurement.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+</Project>

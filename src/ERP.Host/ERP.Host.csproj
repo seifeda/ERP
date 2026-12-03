@@ -13,6 +13,10 @@
     <ProjectReference Include="..\Modules\Identity\ERP.Modules.Identity.UI\ERP.Modules.Identity.UI.csproj" />
     <ProjectReference Include="..\Modules\Inventory\ERP.Modules.Inventory.Infrastructure\ERP.Modules.Inventory.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Inventory\ERP.Modules.Inventory.UI\ERP.Modules.Inventory.UI.csproj" />
+    <ProjectReference Include="..\Modules\Procurement\ERP.Modules.Procurement.Infrastructure\ERP.Modules.Procurement.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Procurement\ERP.Modules.Procurement.UI\ERP.Modules.Procurement.UI.csproj" />
+    <ProjectReference Include="..\Modules\Sales\ERP.Modules.Sales.Infrastructure\ERP.Modules.Sales.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Sales\ERP.Modules.Sales.UI\ERP.Modules.Sales.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
