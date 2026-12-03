@@ -36,6 +36,13 @@ using ERP.Modules.Support.Infrastructure;
 using ERP.Modules.Support.UI.Pages;
 using ERP.Modules.Assets.Infrastructure;
 using ERP.Modules.Assets.UI.Pages;
+using ERP.Modules.Compliance.Infrastructure;
+using ERP.Modules.Compliance.UI.Pages;
+using ERP.Modules.Analytics.Infrastructure;
+using ERP.Modules.Analytics.UI.Pages;
+using ERP.Modules.Platform.Infrastructure;
+using ERP.Modules.Platform.UI.Pages;
+using ERP.Modules.Integrations.Infrastructure;
 using ERP.UI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -105,6 +112,10 @@ IModule[] modules =
     new ProjectsModule(),
     new SupportModule(),
     new AssetsModule(),
+    new ComplianceModule(),
+    new AnalyticsModule(),
+    new PlatformModule(),
+    new IntegrationsModule(),
     new IdentityModule()
 ];
 
@@ -209,6 +220,10 @@ if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
     await scope.ServiceProvider.GetRequiredService<ProjectsDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<SupportDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<AssetsDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<ComplianceDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<AnalyticsDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<IntegrationsDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.EnsureCreatedAsync();
 }
 
@@ -256,6 +271,9 @@ app.MapRazorComponents<App>()
         typeof(ProjectsPage).Assembly,
         typeof(TicketsPage).Assembly,
         typeof(AssetsPage).Assembly,
+        typeof(CompliancePage).Assembly,
+        typeof(AnalyticsDashboard).Assembly,
+        typeof(PlatformPage).Assembly,
         typeof(Users).Assembly);
 
 app.Run();

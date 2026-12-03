@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Platform.UI</RootNamespace>
+    <AssemblyName>ERP.Modules.Platform.UI</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" VersionOverride="10.0.15" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.UI\ERP.UI.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Platform.Application\ERP.Modules.Platform.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Platform.Contracts\ERP.Modules.Platform.Contracts.csproj" />
+  </ItemGroup>
+</Project>

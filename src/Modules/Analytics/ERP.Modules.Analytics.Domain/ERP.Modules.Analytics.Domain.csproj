@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Analytics.Domain</RootNamespace>
+    <AssemblyName>ERP.Modules.Analytics.Domain</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.SharedKernel\ERP.SharedKernel.csproj" />
+  </ItemGroup>
+</Project>

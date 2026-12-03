@@ -230,6 +230,42 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
 
         var depRes = await client.PostAsync("/api/v1/assets/depreciation/run", null);
         depRes.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // Phase 5: Compliance + Analytics + Platform + Integrations
+        var riskRes = await client.PostAsJsonAsync("/api/v1/compliance/risks", new
+        {
+            Title = "Unreconciled bank variance",
+            Likelihood = 3,
+            Impact = 4,
+            MitigationPlan = "Daily reconciliation"
+        });
+        riskRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var kpiRes = await client.PostAsJsonAsync("/api/v1/analytics/kpis", new
+        {
+            MetricKey = "monthly_revenue",
+            Category = "Finance",
+            Value = 125000m,
+            Unit = "USD"
+        });
+        kpiRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var wfRes = await client.PostAsJsonAsync("/api/v1/platform/workflows", new
+        {
+            Name = "Low Stock Alert",
+            TriggerEvent = "erp.inventory.stock-level-low",
+            ActionSummary = "Notify procurement"
+        });
+        wfRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var painRes = await client.PostAsJsonAsync("/api/v1/integrations/banking/pain001", new
+        {
+            BankCode = "CBE-ET",
+            BatchReference = "BATCH-202612-01",
+            TotalAmount = 5000m,
+            Currency = "USD"
+        });
+        painRes.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     private sealed record IdDto(Guid Id);

@@ -1,0 +1,66 @@
+@page "/compliance/risks"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Compliance & Risk — Ledger ERP</PageTitle>
+
+<PageHeader Title="Risk register & Segregation of Duties" Description="Monitor operational risks and conflicting role pairs (SoD).">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Log risk")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="New risk entry">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Risk title" For="rk-title"><input id="rk-title" class="erp-input" @bind="_title" placeholder="Unreconciled bank variance" /></FormField>
+        <FormField Label="Likelihood (1-5)" For="rk-like"><input id="rk-like" type="number" min="1" max="5" class="erp-input tabular-nums" @bind="_likelihood" /></FormField>
+        <FormField Label="Impact (1-5)" For="rk-imp"><input id="rk-imp" type="number" min="1" max="5" class="erp-input tabular-nums" @bind="_impact" /></FormField>
+        <FormField Label="Mitigation plan" For="rk-mit"><input id="rk-mit" class="erp-input" @bind="_mitigation" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save risk</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="RiskDto" Items="_risks" Loading="_loading" EmptyTitle="No risks logged" EmptyDescription="Log enterprise risks and mitigation controls here.">
+    <ChildContent>
+      <DataColumn TItem="RiskDto" Title="Risk">@context.Title</DataColumn>
+      <DataColumn TItem="RiskDto" Title="L × I" Numeric="true"><span class="mono">@context.Likelihood × @context.Impact</span></DataColumn>
+      <DataColumn TItem="RiskDto" Title="Score" Numeric="true"><StatusBadge Tone="@(context.RiskScore >= 12 ? "danger" : "warning")" Label="@context.RiskScore.ToString()" /></DataColumn>
+      <DataColumn TItem="RiskDto" Title="Mitigation">@context.MitigationPlan</DataColumn>
+      <DataColumn TItem="RiskDto" Title="Status"><StatusBadge Tone="info" Label="@context.Status" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<RiskDto>? _risks;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _title = string.Empty, _mitigation = "Enforce dual approval";
+  private int _likelihood = 3, _impact = 4;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetRisksQuery()); if (r.IsSuccess) _risks = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateRiskCommand(_title, _likelihood, _impact, _mitigation));
+    if (r.IsSuccess) { Toasts.Success("Risk logged"); _title = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

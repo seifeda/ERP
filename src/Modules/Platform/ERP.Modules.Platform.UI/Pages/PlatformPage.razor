@@ -1,0 +1,63 @@
+@page "/platform/automation"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Automation & Webhooks — Ledger ERP</PageTitle>
+
+<PageHeader Title="Workflows & webhooks" Description="Event-driven low-code rules and outbound webhook subscriptions.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add rule")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="New automation rule">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Rule name" For="wf-name"><input id="wf-name" class="erp-input" @bind="_name" placeholder="Notify Slack on Low Stock" /></FormField>
+        <FormField Label="Trigger event" For="wf-trig"><input id="wf-trig" class="erp-input mono" @bind="_trigger" placeholder="erp.inventory.stock-level-low" /></FormField>
+        <FormField Label="Action summary" For="wf-act"><input id="wf-act" class="erp-input" @bind="_action" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateWorkflowAsync">Save workflow</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel Title="Workflow definitions" NoPadding="true">
+  <DataTable TItem="WorkflowDto" Items="_workflows" Loading="_loading" EmptyTitle="No workflows configured" EmptyDescription="Create event-driven rules reacting to Kafka / Outbox events.">
+    <ChildContent>
+      <DataColumn TItem="WorkflowDto" Title="Name">@context.Name</DataColumn>
+      <DataColumn TItem="WorkflowDto" Title="Trigger"><span class="mono">@context.TriggerEvent</span></DataColumn>
+      <DataColumn TItem="WorkflowDto" Title="Action">@context.ActionSummary</DataColumn>
+      <DataColumn TItem="WorkflowDto" Title="Status"><StatusBadge Tone="success" Label="@(context.IsActive ? "Active" : "Paused")" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<WorkflowDto>? _workflows;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _name = string.Empty, _trigger = "erp.inventory.stock-level-low", _action = "Send procurement alert";
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetWorkflowsQuery()); if (r.IsSuccess) _workflows = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateWorkflowAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateWorkflowCommand(_name, _trigger, _action));
+    if (r.IsSuccess) { Toasts.Success("Workflow created"); _name = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

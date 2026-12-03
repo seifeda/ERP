@@ -1,0 +1,61 @@
+@page "/analytics/dashboard"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Executive KPIs — Ledger ERP</PageTitle>
+
+<PageHeader Title="Executive KPI snapshots" Description="Read-optimized operational metrics captured across ERP modules.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Capture KPI")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (_showCreate)
+{
+  <Panel Title="Capture KPI snapshot">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Metric key" For="k-key"><input id="k-key" class="erp-input mono" @bind="_key" placeholder="monthly_revenue" /></FormField>
+        <FormField Label="Category" For="k-cat"><input id="k-cat" class="erp-input" @bind="_cat" /></FormField>
+        <FormField Label="Value" For="k-val"><input id="k-val" type="number" step="0.01" class="erp-input tabular-nums" @bind="_val" /></FormField>
+        <FormField Label="Unit" For="k-unit"><input id="k-unit" class="erp-input mono" @bind="_unit" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save KPI</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="KpiDto" Items="_kpis" Loading="_loading" EmptyTitle="No KPI snapshots yet" EmptyDescription="Capture operational KPIs or stream domain events into the analytics schema.">
+    <ChildContent>
+      <DataColumn TItem="KpiDto" Title="Metric"><span class="mono">@context.MetricKey</span></DataColumn>
+      <DataColumn TItem="KpiDto" Title="Category"><StatusBadge Tone="info" Label="@context.Category" /></DataColumn>
+      <DataColumn TItem="KpiDto" Title="Value" Numeric="true"><Amount Value="@context.Value" Currency="@context.Unit" /></DataColumn>
+      <DataColumn TItem="KpiDto" Title="Captured at"><span class="tabular-nums">@context.CapturedAt.ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<KpiDto>? _kpis;
+  private bool _loading = true, _showCreate, _busy;
+  private string _key = string.Empty, _cat = "Finance", _unit = "USD";
+  private decimal _val = 10000m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetKpisQuery()); if (r.IsSuccess) _kpis = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true;
+    var r = await Sender.Send(new RecordKpiCommand(_key, _cat, _val, _unit));
+    if (r.IsSuccess) { Toasts.Success("KPI captured"); _key = string.Empty; _showCreate = false; await LoadAsync(); }
+    _busy = false;
+  }
+}

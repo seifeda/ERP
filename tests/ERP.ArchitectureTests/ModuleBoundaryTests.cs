@@ -213,4 +213,26 @@ public sealed class ModuleBoundaryTests
         sup.IsSuccessful.ShouldBeTrue();
         ast.IsSuccessful.ShouldBeTrue();
     }
+
+    [Fact]
+    public void Phase5GovernanceAnalyticsPlatformModules_ShouldRemainIsolated()
+    {
+        var comp = Types.InAssembly(typeof(ERP.Modules.Compliance.Infrastructure.ComplianceModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Analytics", "ERP.Modules.Platform", "ERP.Modules.Integrations", "ERP.Modules.Finance")
+            .GetResult();
+        var ana = Types.InAssembly(typeof(ERP.Modules.Analytics.Infrastructure.AnalyticsModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Compliance", "ERP.Modules.Platform", "ERP.Modules.Integrations", "ERP.Modules.Finance")
+            .GetResult();
+        var plat = Types.InAssembly(typeof(ERP.Modules.Platform.Infrastructure.PlatformModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Compliance", "ERP.Modules.Analytics", "ERP.Modules.Integrations", "ERP.Modules.Finance")
+            .GetResult();
+        var intg = Types.InAssembly(typeof(ERP.Modules.Integrations.Infrastructure.IntegrationsModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Compliance", "ERP.Modules.Analytics", "ERP.Modules.Platform", "ERP.Modules.Finance")
+            .GetResult();
+
+        comp.IsSuccessful.ShouldBeTrue();
+        ana.IsSuccessful.ShouldBeTrue();
+        plat.IsSuccessful.ShouldBeTrue();
+        intg.IsSuccessful.ShouldBeTrue();
+    }
 }

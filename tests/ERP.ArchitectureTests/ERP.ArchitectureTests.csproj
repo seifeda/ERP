@@ -38,5 +38,9 @@
     <ProjectReference Include="..\..\src\Modules\Projects\ERP.Modules.Projects.Infrastructure\ERP.Modules.Projects.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Support\ERP.Modules.Support.Infrastructure\ERP.Modules.Support.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Assets\ERP.Modules.Assets.Infrastructure\ERP.Modules.Assets.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Compliance\ERP.Modules.Compliance.Infrastructure\ERP.Modules.Compliance.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Analytics\ERP.Modules.Analytics.Infrastructure\ERP.Modules.Analytics.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Platform\ERP.Modules.Platform.Infrastructure\ERP.Modules.Platform.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Integrations\ERP.Modules.Integrations.Infrastructure\ERP.Modules.Integrations.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

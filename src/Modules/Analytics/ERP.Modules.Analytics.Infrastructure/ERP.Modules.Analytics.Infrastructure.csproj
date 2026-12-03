@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Analytics.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.Analytics.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Analytics.Application\ERP.Modules.Analytics.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Analytics.Contracts\ERP.Modules.Analytics.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Analytics.Domain\ERP.Modules.Analytics.Domain.csproj" />
+  </ItemGroup>
+</Project>

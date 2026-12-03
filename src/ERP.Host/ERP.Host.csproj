@@ -31,6 +31,13 @@
     <ProjectReference Include="..\Modules\Support\ERP.Modules.Support.UI\ERP.Modules.Support.UI.csproj" />
     <ProjectReference Include="..\Modules\Assets\ERP.Modules.Assets.Infrastructure\ERP.Modules.Assets.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Assets\ERP.Modules.Assets.UI\ERP.Modules.Assets.UI.csproj" />
+    <ProjectReference Include="..\Modules\Compliance\ERP.Modules.Compliance.Infrastructure\ERP.Modules.Compliance.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Compliance\ERP.Modules.Compliance.UI\ERP.Modules.Compliance.UI.csproj" />
+    <ProjectReference Include="..\Modules\Analytics\ERP.Modules.Analytics.Infrastructure\ERP.Modules.Analytics.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Analytics\ERP.Modules.Analytics.UI\ERP.Modules.Analytics.UI.csproj" />
+    <ProjectReference Include="..\Modules\Platform\ERP.Modules.Platform.Infrastructure\ERP.Modules.Platform.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Platform\ERP.Modules.Platform.UI\ERP.Modules.Platform.UI.csproj" />
+    <ProjectReference Include="..\Modules\Integrations\ERP.Modules.Integrations.Infrastructure\ERP.Modules.Integrations.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />

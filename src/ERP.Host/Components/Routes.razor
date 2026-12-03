@@ -9,10 +9,13 @@
 @using ERP.Modules.Projects.UI.Pages
 @using ERP.Modules.Support.UI.Pages
 @using ERP.Modules.Assets.UI.Pages
+@using ERP.Modules.Compliance.UI.Pages
+@using ERP.Modules.Analytics.UI.Pages
+@using ERP.Modules.Platform.UI.Pages
 @using ERP.Modules.Identity.UI.Pages
 
 <Router AppAssembly="typeof(Program).Assembly"
-        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(PurchaseOrders).Assembly, typeof(Orders).Assembly, typeof(ProductionOrders).Assembly, typeof(Inspections).Assembly, typeof(Shipments).Assembly, typeof(Employees).Assembly, typeof(ProjectsPage).Assembly, typeof(TicketsPage).Assembly, typeof(AssetsPage).Assembly, typeof(Users).Assembly }">
+        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(PurchaseOrders).Assembly, typeof(Orders).Assembly, typeof(ProductionOrders).Assembly, typeof(Inspections).Assembly, typeof(Shipments).Assembly, typeof(Employees).Assembly, typeof(ProjectsPage).Assembly, typeof(TicketsPage).Assembly, typeof(AssetsPage).Assembly, typeof(CompliancePage).Assembly, typeof(AnalyticsDashboard).Assembly, typeof(PlatformPage).Assembly, typeof(Users).Assembly }">
   <Found Context="routeData">
     <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
     <FocusOnNavigate RouteData="routeData" Selector="h1" />
