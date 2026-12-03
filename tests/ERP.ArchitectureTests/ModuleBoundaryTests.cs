@@ -191,4 +191,26 @@ public sealed class ModuleBoundaryTests
         qual.IsSuccessful.ShouldBeTrue();
         sc.IsSuccessful.ShouldBeTrue();
     }
+
+    [Fact]
+    public void Phase4PeopleAndServicesModules_ShouldRemainIsolated()
+    {
+        var hr = Types.InAssembly(typeof(ERP.Modules.HR.Infrastructure.HrModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.Projects", "ERP.Modules.Support", "ERP.Modules.Assets", "ERP.Modules.Finance")
+            .GetResult();
+        var prj = Types.InAssembly(typeof(ERP.Modules.Projects.Infrastructure.ProjectsModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.HR", "ERP.Modules.Support", "ERP.Modules.Assets", "ERP.Modules.Finance")
+            .GetResult();
+        var sup = Types.InAssembly(typeof(ERP.Modules.Support.Infrastructure.SupportModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.HR", "ERP.Modules.Projects", "ERP.Modules.Assets", "ERP.Modules.Finance")
+            .GetResult();
+        var ast = Types.InAssembly(typeof(ERP.Modules.Assets.Infrastructure.AssetsModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny("ERP.Modules.HR", "ERP.Modules.Projects", "ERP.Modules.Support", "ERP.Modules.Finance")
+            .GetResult();
+
+        hr.IsSuccessful.ShouldBeTrue();
+        prj.IsSuccessful.ShouldBeTrue();
+        sup.IsSuccessful.ShouldBeTrue();
+        ast.IsSuccessful.ShouldBeTrue();
+    }
 }

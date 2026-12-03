@@ -100,5 +100,6 @@ Helm chart + ArgoCD, HPA, ExternalSecrets, Grafana dashboards + alert rules, loa
 | 1 Identity & Admin (Tenants, Users, Roles) | Implemented |
 | 2 Supply Side (Inventory, Procurement, Sales & Order Fulfillment) | Implemented |
 | 3 Operations (Manufacturing, Quality & NCR/CAPA, Supply Chain & Landed Cost) | Implemented |
-| 4 People & Services (HR & Payroll, Projects, Support, Assets) | Next |
-| 5–6 Governance, Analytics, AI & Production Hardening | Planned |
+| 4 People & Services (HR & Payroll, Projects, Support, Assets) | Implemented |
+| 5 Governance, Analytics & AI (Compliance, Analytics, Platform, Banking ACL) | Next |
+| 6 Production Hardening | Planned |

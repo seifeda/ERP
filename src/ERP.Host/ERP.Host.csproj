@@ -23,6 +23,14 @@
     <ProjectReference Include="..\Modules\Quality\ERP.Modules.Quality.UI\ERP.Modules.Quality.UI.csproj" />
     <ProjectReference Include="..\Modules\SupplyChain\ERP.Modules.SupplyChain.Infrastructure\ERP.Modules.SupplyChain.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\SupplyChain\ERP.Modules.SupplyChain.UI\ERP.Modules.SupplyChain.UI.csproj" />
+    <ProjectReference Include="..\Modules\HR\ERP.Modules.HR.Infrastructure\ERP.Modules.HR.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\HR\ERP.Modules.HR.UI\ERP.Modules.HR.UI.csproj" />
+    <ProjectReference Include="..\Modules\Projects\ERP.Modules.Projects.Infrastructure\ERP.Modules.Projects.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Projects\ERP.Modules.Projects.UI\ERP.Modules.Projects.UI.csproj" />
+    <ProjectReference Include="..\Modules\Support\ERP.Modules.Support.Infrastructure\ERP.Modules.Support.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Support\ERP.Modules.Support.UI\ERP.Modules.Support.UI.csproj" />
+    <ProjectReference Include="..\Modules\Assets\ERP.Modules.Assets.Infrastructure\ERP.Modules.Assets.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Assets\ERP.Modules.Assets.UI\ERP.Modules.Assets.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />

@@ -1,0 +1,67 @@
+@page "/hr/employees"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Employees — Ledger ERP</PageTitle>
+
+<PageHeader Title="Employee directory" Description="Onboard employees, manage base compensation, and track employment status.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Onboard employee")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="Onboard employee">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Employee code" For="e-code"><input id="e-code" class="erp-input mono" @bind="_code" placeholder="EMP-001" /></FormField>
+        <FormField Label="Full name" For="e-name"><input id="e-name" class="erp-input" @bind="_name" placeholder="Abebe Bikila" /></FormField>
+        <FormField Label="Email" For="e-email"><input id="e-email" type="email" class="erp-input" @bind="_email" /></FormField>
+        <FormField Label="Monthly salary" For="e-sal"><input id="e-sal" type="number" step="100" min="0" class="erp-input tabular-nums" @bind="_salary" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Onboard</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="EmployeeDto" Items="_employees" Loading="_loading" EmptyTitle="No employees onboarded" EmptyDescription="Onboard your first employee to enable leave requests and payroll runs.">
+    <ChildContent>
+      <DataColumn TItem="EmployeeDto" Title="Code"><span class="mono">@context.EmpCode</span></DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Full name">@context.FullName</DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Email"><span class="mono">@context.Email</span></DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Monthly salary" Numeric="true"><Amount Value="@context.BaseMonthlySalary" Currency="USD" /></DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Hire date"><span class="tabular-nums">@context.HireDate.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Status"><StatusBadge Tone="success" Label="@context.Status.ToString()" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<EmployeeDto>? _employees;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _code = string.Empty, _name = string.Empty, _email = string.Empty;
+  private decimal _salary = 3000m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetEmployeesQuery()); if (r.IsSuccess) _employees = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new OnboardEmployeeCommand(_code, _name, _email, _salary, DateOnly.FromDateTime(DateTime.UtcNow)));
+    if (r.IsSuccess) { Toasts.Success("Employee onboarded", r.Value.EmpCode); _code = string.Empty; _name = string.Empty; _email = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

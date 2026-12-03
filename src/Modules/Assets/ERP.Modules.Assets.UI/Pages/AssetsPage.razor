@@ -1,0 +1,81 @@
+@page "/assets"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Fixed Assets — Ledger ERP</PageTitle>
+
+<PageHeader Title="Fixed asset register"
+            Description="Track capital assets, net book values, and run monthly straight-line depreciation.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" Loading="_busy" OnClick="RunDepreciationAsync">Run monthly depreciation</Button>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Acquire asset")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="Acquire fixed asset">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Asset tag" For="fa-tag"><input id="fa-tag" class="erp-input mono" @bind="_tag" placeholder="FA-001" /></FormField>
+        <FormField Label="Asset name" For="fa-name"><input id="fa-name" class="erp-input" @bind="_name" placeholder="CNC Milling Machine" /></FormField>
+        <FormField Label="Category" For="fa-cat"><input id="fa-cat" class="erp-input" @bind="_cat" /></FormField>
+        <FormField Label="Acquisition cost" For="fa-cost"><input id="fa-cost" type="number" step="100" class="erp-input tabular-nums" @bind="_cost" /></FormField>
+        <FormField Label="Salvage value" For="fa-sal"><input id="fa-sal" type="number" step="100" class="erp-input tabular-nums" @bind="_salvage" /></FormField>
+        <FormField Label="Useful life (months)" For="fa-life"><input id="fa-life" type="number" step="1" class="erp-input tabular-nums" @bind="_life" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save asset</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="AssetDto" Items="_assets" Loading="_loading" EmptyTitle="No fixed assets" EmptyDescription="Acquire a fixed asset to track depreciation and net book value.">
+    <ChildContent>
+      <DataColumn TItem="AssetDto" Title="Tag"><span class="mono">@context.AssetTag</span></DataColumn>
+      <DataColumn TItem="AssetDto" Title="Name">@context.Name</DataColumn>
+      <DataColumn TItem="AssetDto" Title="Category">@context.Category</DataColumn>
+      <DataColumn TItem="AssetDto" Title="Cost" Numeric="true"><Amount Value="@context.AcquisitionCost" Currency="USD" /></DataColumn>
+      <DataColumn TItem="AssetDto" Title="Accum. depr." Numeric="true"><Amount Value="@context.AccumulatedDepreciation" Currency="USD" /></DataColumn>
+      <DataColumn TItem="AssetDto" Title="Net book value" Numeric="true"><Amount Value="@context.NetBookValue" Currency="USD" /></DataColumn>
+      <DataColumn TItem="AssetDto" Title="Status"><StatusBadge Tone="success" Label="@context.Status.ToString()" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<AssetDto>? _assets;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _tag = string.Empty, _name = string.Empty, _cat = "Machinery";
+  private decimal _cost = 12000m, _salvage = 0m;
+  private int _life = 60;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetAssetsQuery()); if (r.IsSuccess) _assets = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new AcquireAssetCommand(_tag, _name, _cat, _cost, _salvage, _life, DateOnly.FromDateTime(DateTime.UtcNow)));
+    if (r.IsSuccess) { Toasts.Success("Asset acquired", r.Value.AssetTag); _tag = string.Empty; _name = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+
+  private async Task RunDepreciationAsync()
+  {
+    _busy = true;
+    var r = await Sender.Send(new RunDepreciationCommand());
+    if (r.IsSuccess) { Toasts.Success("Depreciation posted", $"{r.Value:N2} USD"); await LoadAsync(); }
+    _busy = false;
+  }
+}

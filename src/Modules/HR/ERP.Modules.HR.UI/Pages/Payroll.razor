@@ -1,0 +1,49 @@
+@page "/hr/payroll"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Payroll Runs — Ledger ERP</PageTitle>
+
+<PageHeader Title="Payroll runs"
+            Description="Execute monthly payroll runs, compute tax deductions, and emit PayrollRunFinalized events to Finance.">
+  <Actions>
+    <Button Variant="primary" IconName="check" Loading="_busy" OnClick="RunAsync">Run current month payroll</Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+<Panel NoPadding="true">
+  <DataTable TItem="PayrollRunDto" Items="_runs" Loading="_loading" EmptyTitle="No payroll runs yet" EmptyDescription="Onboard employees and run payroll to generate payslips.">
+    <ChildContent>
+      <DataColumn TItem="PayrollRunDto" Title="Run #"><span class="mono">@context.RunNumber</span></DataColumn>
+      <DataColumn TItem="PayrollRunDto" Title="Period"><span class="tabular-nums">@context.PeriodStart.ToString("yyyy-MM-dd") → @context.PeriodEnd.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="PayrollRunDto" Title="Payslips">@context.Payslips.Count</DataColumn>
+      <DataColumn TItem="PayrollRunDto" Title="Total gross" Numeric="true"><Amount Value="@context.TotalGross" Currency="USD" /></DataColumn>
+      <DataColumn TItem="PayrollRunDto" Title="Total net" Numeric="true"><Amount Value="@context.TotalNet" Currency="USD" /></DataColumn>
+      <DataColumn TItem="PayrollRunDto" Title="Status"><StatusBadge Tone="success" Label="@context.Status.ToString()" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<PayrollRunDto>? _runs;
+  private bool _loading = true, _busy;
+  private string? _error;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetPayrollRunsQuery()); if (r.IsSuccess) _runs = r.Value.ToList(); _loading = false; }
+
+  private async Task RunAsync()
+  {
+    _busy = true; _error = null;
+    var now = DateTime.UtcNow;
+    var start = new DateOnly(now.Year, now.Month, 1);
+    var end = start.AddMonths(1).AddDays(-1);
+    var r = await Sender.Send(new RunPayrollCommand(start, end));
+    if (r.IsSuccess) { Toasts.Success("Payroll finalized", $"{r.Value.RunNumber} — Net {r.Value.TotalNet:N2} USD"); await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+}

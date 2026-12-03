@@ -1,0 +1,85 @@
+@page "/support/tickets"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Support Tickets — Ledger ERP</PageTitle>
+
+<PageHeader Title="Ticket inbox" Description="Customer service queue with SLA due times, escalation, and resolution.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New ticket")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="New support ticket">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Customer" For="tk-cust"><input id="tk-cust" class="erp-input" @bind="_customer" /></FormField>
+        <FormField Label="Priority" For="tk-pri">
+          <select id="tk-pri" class="erp-select" @bind="_priority">
+            @foreach (var p in Enum.GetValues<TicketPriority>()) { <option value="@p">@p</option> }
+          </select>
+        </FormField>
+      </FieldGrid>
+      <FormField Label="Subject" For="tk-sub"><input id="tk-sub" class="erp-input" @bind="_subject" /></FormField>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Open ticket</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="TicketDto" Items="_tickets" Loading="_loading" EmptyTitle="No open tickets" EmptyDescription="New customer support tickets will appear here with SLA deadlines.">
+    <ChildContent>
+      <DataColumn TItem="TicketDto" Title="Ticket #"><span class="mono">@context.TicketNumber</span></DataColumn>
+      <DataColumn TItem="TicketDto" Title="Customer">@context.CustomerName</DataColumn>
+      <DataColumn TItem="TicketDto" Title="Subject">@context.Subject</DataColumn>
+      <DataColumn TItem="TicketDto" Title="Priority"><StatusBadge Tone="@(context.Priority == TicketPriority.Critical ? "danger" : "info")" Label="@context.Priority.ToString()" /></DataColumn>
+      <DataColumn TItem="TicketDto" Title="SLA due"><span class="tabular-nums">@context.SlaDueAt.ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+      <DataColumn TItem="TicketDto" Title="Status"><StatusBadge Tone="@(context.Status == TicketStatus.Resolved ? "success" : "warning")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="TicketDto" Title="Action">
+        @if (context.Status != TicketStatus.Resolved)
+        {
+          <div style="display:flex; gap:var(--space-1);">
+            @if (context.Status == TicketStatus.Open)
+            {
+              <Button Variant="secondary" Size="sm" OnClick="() => EscalateAsync(context.Id)">Escalate</Button>
+            }
+            <Button Variant="primary" Size="sm" OnClick="() => ResolveAsync(context.Id)">Resolve</Button>
+          </div>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<TicketDto>? _tickets;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _customer = string.Empty, _subject = string.Empty;
+  private TicketPriority _priority = TicketPriority.Normal;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetTicketsQuery()); if (r.IsSuccess) _tickets = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateTicketCommand(_customer, _subject, _priority));
+    if (r.IsSuccess) { Toasts.Success("Ticket opened", r.Value.TicketNumber); _customer = string.Empty; _subject = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+
+  private async Task EscalateAsync(Guid id) { var r = await Sender.Send(new EscalateTicketCommand(id)); if (r.IsSuccess) { Toasts.Warning("Ticket escalated"); await LoadAsync(); } }
+  private async Task ResolveAsync(Guid id) { var r = await Sender.Send(new ResolveTicketCommand(id)); if (r.IsSuccess) { Toasts.Success("Ticket resolved"); await LoadAsync(); } }
+}

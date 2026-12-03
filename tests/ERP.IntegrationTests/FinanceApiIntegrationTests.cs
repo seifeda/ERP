@@ -178,6 +178,58 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
             InsuranceCost = 25m
         });
         trkRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // Phase 4: HR + Projects + Support + Assets
+        var empRes = await client.PostAsJsonAsync("/api/v1/hr/employees", new
+        {
+            EmpCode = "EMP-01",
+            FullName = "Abebe Bikila",
+            Email = "abebe@erp.local",
+            BaseMonthlySalary = 4000m,
+            HireDate = "2026-01-01"
+        });
+        empRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var prRes = await client.PostAsJsonAsync("/api/v1/hr/payroll/run", new
+        {
+            PeriodStart = "2026-12-01",
+            PeriodEnd = "2026-12-31",
+            TaxRate = 0.15m
+        });
+        prRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var projRes = await client.PostAsJsonAsync("/api/v1/projects", new
+        {
+            Code = "PRJ-01",
+            Name = "Plant Upgrade",
+            Budget = 15000m,
+            InitialMilestoneName = "Design",
+            InitialMilestoneAmount = 5000m
+        });
+        projRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var tktRes = await client.PostAsJsonAsync("/api/v1/support/tickets", new
+        {
+            CustomerName = "Retail Corp",
+            Subject = "Invoice PDF export",
+            Priority = 3
+        });
+        tktRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var faRes = await client.PostAsJsonAsync("/api/v1/assets", new
+        {
+            AssetTag = "FA-01",
+            Name = "CNC Router",
+            Category = "Machinery",
+            AcquisitionCost = 12000m,
+            SalvageValue = 0m,
+            UsefulLifeMonths = 60,
+            AcquiredAt = "2026-01-01"
+        });
+        faRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var depRes = await client.PostAsync("/api/v1/assets/depreciation/run", null);
+        depRes.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     private sealed record IdDto(Guid Id);

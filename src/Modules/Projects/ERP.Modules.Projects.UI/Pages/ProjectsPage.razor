@@ -1,0 +1,79 @@
+@page "/projects"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Projects — Ledger ERP</PageTitle>
+
+<PageHeader Title="Projects & milestones" Description="Manage project budgets, WBS milestones, and milestone-based billing triggers.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New project")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="New project">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Project code" For="pr-code"><input id="pr-code" class="erp-input mono" @bind="_code" placeholder="PRJ-2026-01" /></FormField>
+        <FormField Label="Name" For="pr-name"><input id="pr-name" class="erp-input" @bind="_name" placeholder="ERP Rollout Phase 1" /></FormField>
+        <FormField Label="Budget" For="pr-bud"><input id="pr-bud" type="number" step="500" class="erp-input tabular-nums" @bind="_budget" /></FormField>
+        <FormField Label="Initial milestone" For="pr-ms"><input id="pr-ms" class="erp-input" @bind="_milestone" /></FormField>
+        <FormField Label="Milestone billing" For="pr-msamt"><input id="pr-msamt" type="number" step="100" class="erp-input tabular-nums" @bind="_milestoneAmt" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Create project</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="ProjectDto" Items="_projects" Loading="_loading" EmptyTitle="No projects yet" EmptyDescription="Create a project with billable milestones.">
+    <ChildContent>
+      <DataColumn TItem="ProjectDto" Title="Code"><span class="mono">@context.Code</span></DataColumn>
+      <DataColumn TItem="ProjectDto" Title="Name">@context.Name</DataColumn>
+      <DataColumn TItem="ProjectDto" Title="Budget" Numeric="true"><Amount Value="@context.Budget" Currency="USD" /></DataColumn>
+      <DataColumn TItem="ProjectDto" Title="Milestones">@context.Milestones.Count(m => m.IsCompleted) / @context.Milestones.Count</DataColumn>
+      <DataColumn TItem="ProjectDto" Title="Status"><StatusBadge Tone="info" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="ProjectDto" Title="Action">
+        @foreach (var ms in context.Milestones.Where(m => !m.IsCompleted))
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => CompleteMilestoneAsync(context.Id, ms.Id)">Complete @ms.Name</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<ProjectDto>? _projects;
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private string _code = string.Empty, _name = string.Empty, _milestone = "Kickoff";
+  private decimal _budget = 25000m, _milestoneAmt = 5000m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetProjectsQuery()); if (r.IsSuccess) _projects = r.Value.ToList(); _loading = false; }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new CreateProjectCommand(_code, _name, _budget, _milestone, _milestoneAmt));
+    if (r.IsSuccess) { Toasts.Success("Project created", r.Value.Code); _code = string.Empty; _name = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+
+  private async Task CompleteMilestoneAsync(Guid pid, Guid mid)
+  {
+    var r = await Sender.Send(new CompleteMilestoneCommand(pid, mid));
+    if (r.IsSuccess) { Toasts.Success("Milestone completed"); await LoadAsync(); }
+  }
+}

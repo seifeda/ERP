@@ -1,0 +1,93 @@
+@page "/hr/leaves"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Leave Requests — Ledger ERP</PageTitle>
+
+<PageHeader Title="Leave requests" Description="Submit and approve employee time-off requests.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Submit leave")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+@if (_showCreate)
+{
+  <Panel Title="Submit leave request">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Employee" For="lv-emp">
+          <select id="lv-emp" class="erp-select" @bind="_empId">
+            <option value="@Guid.Empty">Select employee...</option>
+            @foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }
+          </select>
+        </FormField>
+        <FormField Label="Leave type" For="lv-type"><input id="lv-type" class="erp-input" @bind="_type" /></FormField>
+        <FormField Label="Start" For="lv-start"><input id="lv-start" type="date" class="erp-input" @bind="_start" /></FormField>
+        <FormField Label="End" For="lv-end"><input id="lv-end" type="date" class="erp-input" @bind="_end" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Submit</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="LeaveRequestDto" Items="_leaves" Loading="_loading" EmptyTitle="No leave requests" EmptyDescription="Submitted leave requests appear here for manager approval.">
+    <ChildContent>
+      <DataColumn TItem="LeaveRequestDto" Title="Employee">@context.EmployeeName</DataColumn>
+      <DataColumn TItem="LeaveRequestDto" Title="Type">@context.LeaveType</DataColumn>
+      <DataColumn TItem="LeaveRequestDto" Title="Dates"><span class="tabular-nums">@context.StartDate.ToString("yyyy-MM-dd") → @context.EndDate.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="LeaveRequestDto" Title="Status"><StatusBadge Tone="@(context.Status == LeaveStatus.Approved ? "success" : "warning")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="LeaveRequestDto" Title="Action">
+        @if (context.Status == LeaveStatus.Pending)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => ApproveAsync(context.Id)">Approve</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<LeaveRequestDto>? _leaves;
+  private List<EmployeeDto> _employees = [];
+  private bool _loading = true, _showCreate, _busy;
+  private string? _error;
+  private Guid _empId;
+  private string _type = "Annual";
+  private DateOnly _start = DateOnly.FromDateTime(DateTime.UtcNow), _end = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var lTask = Sender.Send(new GetLeavesQuery());
+    var eTask = Sender.Send(new GetEmployeesQuery());
+    await Task.WhenAll(lTask, eTask);
+    if (lTask.Result.IsSuccess) _leaves = lTask.Result.Value.ToList();
+    if (eTask.Result.IsSuccess) _employees = eTask.Result.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new SubmitLeaveCommand(_empId, _type, _start, _end));
+    if (r.IsSuccess) { Toasts.Success("Leave submitted"); _showCreate = false; await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+
+  private async Task ApproveAsync(Guid id)
+  {
+    var r = await Sender.Send(new ApproveLeaveCommand(id));
+    if (r.IsSuccess) { Toasts.Success("Leave approved"); await LoadAsync(); }
+  }
+}

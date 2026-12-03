@@ -27,6 +27,15 @@ using ERP.Modules.Quality.UI.Pages;
 using ERP.Modules.SupplyChain.Infrastructure;
 using ERP.Modules.SupplyChain.Infrastructure.Persistence;
 using ERP.Modules.SupplyChain.UI.Pages;
+using ERP.Modules.HR.Infrastructure;
+using ERP.Modules.HR.Infrastructure.Persistence;
+using ERP.Modules.HR.UI.Pages;
+using ERP.Modules.Projects.Infrastructure;
+using ERP.Modules.Projects.UI.Pages;
+using ERP.Modules.Support.Infrastructure;
+using ERP.Modules.Support.UI.Pages;
+using ERP.Modules.Assets.Infrastructure;
+using ERP.Modules.Assets.UI.Pages;
 using ERP.UI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -92,6 +101,10 @@ IModule[] modules =
     new ManufacturingModule(),
     new QualityModule(),
     new SupplyChainModule(),
+    new HrModule(),
+    new ProjectsModule(),
+    new SupportModule(),
+    new AssetsModule(),
     new IdentityModule()
 ];
 
@@ -192,6 +205,10 @@ if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
     await scope.ServiceProvider.GetRequiredService<ManufacturingDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<QualityDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<SupplyChainDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<HrDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<ProjectsDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<SupportDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<AssetsDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.EnsureCreatedAsync();
 }
 
@@ -235,6 +252,10 @@ app.MapRazorComponents<App>()
         typeof(ProductionOrders).Assembly,
         typeof(Inspections).Assembly,
         typeof(Shipments).Assembly,
+        typeof(Employees).Assembly,
+        typeof(ProjectsPage).Assembly,
+        typeof(TicketsPage).Assembly,
+        typeof(AssetsPage).Assembly,
         typeof(Users).Assembly);
 
 app.Run();

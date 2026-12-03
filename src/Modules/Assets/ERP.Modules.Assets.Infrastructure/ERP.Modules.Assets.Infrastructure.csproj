@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Assets.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.Assets.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Assets.Application\ERP.Modules.Assets.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Assets.Contracts\ERP.Modules.Assets.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Assets.Domain\ERP.Modules.Assets.Domain.csproj" />
+  </ItemGroup>
+</Project>
