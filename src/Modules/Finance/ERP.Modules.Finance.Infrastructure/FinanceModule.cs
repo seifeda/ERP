@@ -2,6 +2,7 @@ using ERP.BuildingBlocks;
 using ERP.BuildingBlocks.Modules;
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Application.Accounts;
+using ERP.Modules.Finance.Application.Invoices;
 using ERP.Modules.Finance.Application.Journals;
 using ERP.Modules.Finance.Application.Periods;
 using ERP.Modules.Finance.Application.Reports;
@@ -30,7 +31,9 @@ public sealed class FinanceModule : IModule
         [
             new("Chart of accounts", "/finance/accounts", FinancePermissions.AccountsRead),
             new("Journal entries", "/finance/journals", FinancePermissions.JournalsRead),
+            new("Invoices & payments", "/finance/invoices", FinancePermissions.InvoicesRead),
             new("Trial balance", "/finance/trial-balance", FinancePermissions.ReportsRead),
+            new("Financial statements", "/finance/statements", FinancePermissions.ReportsRead),
             new("Fiscal periods", "/finance/periods", FinancePermissions.PeriodsRead)
         ]);
 
@@ -54,6 +57,13 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IRequestHandler<GetJournalEntriesQuery, Result<IReadOnlyList<JournalEntryDto>>>, GetJournalEntriesHandler>();
 
         services.AddScoped<IRequestHandler<GetTrialBalanceQuery, Result<TrialBalanceReportDto>>, GetTrialBalanceHandler>();
+        services.AddScoped<IRequestHandler<GetIncomeStatementQuery, Result<IncomeStatementDto>>, GetIncomeStatementHandler>();
+        services.AddScoped<IRequestHandler<GetBalanceSheetQuery, Result<BalanceSheetDto>>, GetBalanceSheetHandler>();
+
+        services.AddScoped<IRequestHandler<CreateInvoiceCommand, Result<InvoiceDto>>, CreateInvoiceHandler>();
+        services.AddScoped<IRequestHandler<IssueInvoiceCommand, Result>, IssueInvoiceHandler>();
+        services.AddScoped<IRequestHandler<RecordPaymentCommand, Result<PaymentDto>>, RecordPaymentHandler>();
+        services.AddScoped<IRequestHandler<GetInvoicesQuery, Result<IReadOnlyList<InvoiceDto>>>, GetInvoicesHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

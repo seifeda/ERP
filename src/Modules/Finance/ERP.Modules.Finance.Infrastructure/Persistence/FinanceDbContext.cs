@@ -1,6 +1,7 @@
 using ERP.BuildingBlocks.Persistence;
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Domain.Invoices;
 using ERP.Modules.Finance.Domain.Journals;
 using ERP.Modules.Finance.Domain.Periods;
 using ERP.SharedKernel.Abstractions;
@@ -20,6 +21,8 @@ public sealed class FinanceDbContext(
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -71,6 +74,31 @@ public sealed class FinanceDbContext(
             b.Property(x => x.Description).HasMaxLength(300);
             b.Property(x => x.CostCenterCode).HasMaxLength(40);
             b.HasIndex(x => x.AccountId);
+        });
+
+        modelBuilder.Entity<Invoice>(b =>
+        {
+            b.ToTable("invoices");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.InvoiceNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.PartyName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.TotalAmount).HasPrecision(19, 4);
+            b.Property(x => x.PaidAmount).HasPrecision(19, 4);
+            b.Property(x => x.Notes).HasMaxLength(500);
+            b.HasIndex(x => new { x.TenantId, x.InvoiceNumber }).IsUnique();
+        });
+
+        modelBuilder.Entity<Payment>(b =>
+        {
+            b.ToTable("payments");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.PaymentNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.Amount).HasPrecision(19, 4);
+            b.Property(x => x.Reference).HasMaxLength(120);
+            b.HasIndex(x => new { x.TenantId, x.PaymentNumber }).IsUnique();
+            b.HasIndex(x => x.InvoiceId);
         });
     }
 }

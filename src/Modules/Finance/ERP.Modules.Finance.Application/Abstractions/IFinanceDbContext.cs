@@ -1,4 +1,5 @@
 using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Domain.Invoices;
 using ERP.Modules.Finance.Domain.Journals;
 using ERP.Modules.Finance.Domain.Periods;
 using ERP.SharedKernel.Messaging;
@@ -12,6 +13,8 @@ public interface IFinanceDbContext
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<JournalEntry> JournalEntries { get; }
     DbSet<JournalLine> JournalLines { get; }
+    DbSet<Invoice> Invoices { get; }
+    DbSet<Payment> Payments { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

@@ -24,6 +24,8 @@ public sealed class ErpWebFactory : WebApplicationFactory<Program>
 
 public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFixture<ErpWebFactory>
 {
+    private static readonly string[] AccountantPermissions = ["finance.accounts.read", "finance.journals.read"];
+
     [Fact]
     public async Task HealthAndFinanceEndpoints_WorkEndToEnd()
     {
@@ -42,6 +44,26 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
         var tb = await client.GetFromJsonAsync<TrialBalanceReportDto>("/api/v1/finance/reports/trial-balance");
         tb.ShouldNotBeNull();
         tb.TotalDebits.ShouldBe(tb.TotalCredits);
+
+        var invRes = await client.PostAsJsonAsync("/api/v1/finance/invoices", new
+        {
+            Type = 1,
+            PartyName = "Test Customer",
+            IssueDate = "2026-12-03",
+            DueDate = "2026-12-31",
+            TotalAmount = 300m,
+            Currency = "USD",
+            IssueImmediately = true
+        });
+        invRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var roleRes = await client.PostAsJsonAsync("/api/v1/identity/roles", new
+        {
+            Name = "Accountant",
+            Description = "GL operator",
+            Permissions = AccountantPermissions
+        });
+        roleRes.StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
     [Fact]

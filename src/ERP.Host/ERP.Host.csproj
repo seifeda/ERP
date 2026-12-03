@@ -9,6 +9,8 @@
     <ProjectReference Include="..\ERP.UI\ERP.UI.csproj" />
     <ProjectReference Include="..\Modules\Finance\ERP.Modules.Finance.Infrastructure\ERP.Modules.Finance.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Finance\ERP.Modules.Finance.UI\ERP.Modules.Finance.UI.csproj" />
+    <ProjectReference Include="..\Modules\Identity\ERP.Modules.Identity.Infrastructure\ERP.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Identity\ERP.Modules.Identity.UI\ERP.Modules.Identity.UI.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />

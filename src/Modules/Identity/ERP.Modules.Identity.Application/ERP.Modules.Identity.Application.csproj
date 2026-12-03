@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Identity.Application</RootNamespace>
+    <AssemblyName>ERP.Modules.Identity.Application</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.SharedKernel\ERP.SharedKernel.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Identity.Domain\ERP.Modules.Identity.Domain.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Identity.Contracts\ERP.Modules.Identity.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+</Project>

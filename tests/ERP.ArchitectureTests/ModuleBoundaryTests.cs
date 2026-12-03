@@ -93,4 +93,34 @@ public sealed class ModuleBoundaryTests
     {
         typeof(FinanceModule).ShouldBeAssignableTo<ERP.BuildingBlocks.Modules.IModule>();
     }
+
+    [Fact]
+    public void Finance_ShouldNotReference_IdentityInternals()
+    {
+        var result = Types.InAssembly(typeof(FinanceModule).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Identity.Domain",
+                "ERP.Modules.Identity.Application",
+                "ERP.Modules.Identity.Infrastructure",
+                "ERP.Modules.Identity.UI")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Identity_ShouldNotReference_FinanceInternals()
+    {
+        var result = Types.InAssembly(typeof(ERP.Modules.Identity.Infrastructure.IdentityModule).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Finance.Domain",
+                "ERP.Modules.Finance.Application",
+                "ERP.Modules.Finance.Infrastructure",
+                "ERP.Modules.Finance.UI")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
 }

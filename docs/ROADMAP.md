@@ -95,7 +95,8 @@ Helm chart + ArgoCD, HPA, ExternalSecrets, Grafana dashboards + alert rules, loa
 
 | Phase | Status |
 |---|---|
-| 0 Foundation | Done (see commit history) |
-| 1 Finance GL core | Implemented: accounts, periods, journals, trial balance |
-| 1 Identity & Admin, AP/AR | Next |
+| 0 Foundation | Done |
+| 1 Finance GL core, AP/AR & Financial Statements | Implemented: accounts, periods, journals, trial balance, invoices, payments, P&L, balance sheet |
+| 1 Identity & Admin | Implemented: tenants, users, roles & permissions |
+| 1 Remaining (Bank reconciliation, EF PostgreSQL migrations) | Next |
 | 2–6 | Planned |

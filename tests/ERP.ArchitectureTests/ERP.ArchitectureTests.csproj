@@ -19,5 +19,10 @@
     <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.Application\ERP.Modules.Finance.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.Infrastructure\ERP.Modules.Finance.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Finance\ERP.Modules.Finance.UI\ERP.Modules.Finance.UI.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.Contracts\ERP.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.Domain\ERP.Modules.Identity.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.Application\ERP.Modules.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.Infrastructure\ERP.Modules.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.UI\ERP.Modules.Identity.UI.csproj" />
   </ItemGroup>
 </Project>

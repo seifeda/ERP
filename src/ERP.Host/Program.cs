@@ -6,6 +6,9 @@ using ERP.Host.Components;
 using ERP.Modules.Finance.Infrastructure;
 using ERP.Modules.Finance.Infrastructure.Persistence;
 using ERP.Modules.Finance.UI.Pages;
+using ERP.Modules.Identity.Infrastructure;
+using ERP.Modules.Identity.Infrastructure.Persistence;
+using ERP.Modules.Identity.UI.Pages;
 using ERP.UI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -64,7 +67,8 @@ builder.Services.AddBuildingBlocks(builder.Configuration);
 
 IModule[] modules =
 [
-    new FinanceModule()
+    new FinanceModule(),
+    new IdentityModule()
 ];
 
 foreach (var module in modules)
@@ -157,8 +161,8 @@ var app = builder.Build();
 if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
 {
     using var scope = app.Services.CreateScope();
-    var financeDb = scope.ServiceProvider.GetRequiredService<FinanceDbContext>();
-    await financeDb.Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<FinanceDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.EnsureCreatedAsync();
 }
 
 app.UseExceptionHandler();
@@ -193,7 +197,7 @@ foreach (var module in modules)
 // Blazor UI
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
-    .AddAdditionalAssemblies(typeof(ChartOfAccounts).Assembly);
+    .AddAdditionalAssemblies(typeof(ChartOfAccounts).Assembly, typeof(Users).Assembly);
 
 app.Run();
 

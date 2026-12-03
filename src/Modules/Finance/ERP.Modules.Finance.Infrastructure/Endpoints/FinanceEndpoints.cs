@@ -1,10 +1,12 @@
 using ERP.BuildingBlocks.Web;
 using ERP.Modules.Finance.Application.Accounts;
+using ERP.Modules.Finance.Application.Invoices;
 using ERP.Modules.Finance.Application.Journals;
 using ERP.Modules.Finance.Application.Periods;
 using ERP.Modules.Finance.Application.Reports;
 using ERP.Modules.Finance.Contracts;
 using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Domain.Invoices;
 using ERP.Modules.Finance.Domain.Journals;
 using ERP.SharedKernel.Messaging;
 using Microsoft.AspNetCore.Builder;
@@ -142,5 +144,70 @@ public static class FinanceEndpoints
         .WithName("GetTrialBalance")
         .WithSummary("Calculate the Trial Balance")
         .RequirePermission(FinancePermissions.ReportsRead);
+
+        group.MapGet("/reports/income-statement", async (
+            DateOnly? fromDate,
+            DateOnly? toDate,
+            ISender sender,
+            CancellationToken ct) =>
+            (await sender.Send(new GetIncomeStatementQuery(fromDate, toDate), ct)).ToHttpResult())
+        .WithName("GetIncomeStatement")
+        .WithSummary("Calculate the Profit & Loss (Income Statement)")
+        .RequirePermission(FinancePermissions.ReportsRead);
+
+        group.MapGet("/reports/balance-sheet", async (
+            DateOnly? asOfDate,
+            ISender sender,
+            CancellationToken ct) =>
+            (await sender.Send(new GetBalanceSheetQuery(asOfDate), ct)).ToHttpResult())
+        .WithName("GetBalanceSheet")
+        .WithSummary("Calculate the Balance Sheet")
+        .RequirePermission(FinancePermissions.ReportsRead);
+
+        // Invoices & Payments (AP / AR)
+        group.MapGet("/invoices", async (
+            InvoiceType? type,
+            ISender sender,
+            CancellationToken ct) =>
+            (await sender.Send(new GetInvoicesQuery(type), ct)).ToHttpResult())
+        .WithName("GetInvoices")
+        .WithSummary("List AP and AR invoices")
+        .RequirePermission(FinancePermissions.InvoicesRead);
+
+        group.MapPost("/invoices", async (
+            CreateInvoiceCommand command,
+            ISender sender,
+            CancellationToken ct) =>
+        {
+            var result = await sender.Send(command, ct);
+            return result.ToCreatedHttpResult(dto => $"/api/v1/finance/invoices/{dto.Id}");
+        })
+        .WithName("CreateInvoice")
+        .WithSummary("Create an AP or AR invoice")
+        .RequirePermission(FinancePermissions.InvoicesWrite);
+
+        group.MapPost("/invoices/{id:guid}/issue", async (
+            Guid id,
+            ISender sender,
+            CancellationToken ct) =>
+            (await sender.Send(new IssueInvoiceCommand(id), ct)).ToHttpResult())
+        .WithName("IssueInvoice")
+        .WithSummary("Issue a draft invoice")
+        .RequirePermission(FinancePermissions.InvoicesWrite);
+
+        group.MapPost("/invoices/{id:guid}/payments", async (
+            Guid id,
+            RecordPaymentRequest body,
+            ISender sender,
+            CancellationToken ct) =>
+        {
+            var result = await sender.Send(new RecordPaymentCommand(id, body.Amount, body.Method, body.Reference), ct);
+            return result.ToCreatedHttpResult(dto => $"/api/v1/finance/payments/{dto.Id}");
+        })
+        .WithName("RecordInvoicePayment")
+        .WithSummary("Record a payment against an invoice")
+        .RequirePermission(FinancePermissions.PaymentsWrite);
     }
 }
+
+public sealed record RecordPaymentRequest(decimal Amount, PaymentMethod Method, string? Reference = null);

@@ -1,0 +1,101 @@
+@page "/identity/tenants"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Tenants — Ledger ERP</PageTitle>
+
+<PageHeader Title="Tenants & companies"
+            Description="Multi-company organizations isolated via tenant_id and PostgreSQL Row-Level Security.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Provision tenant")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New tenant">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Code" For="t-code" Hint="Lowercase slug, e.g. acme-et">
+          <input id="t-code" class="erp-input mono" @bind="_code" />
+        </FormField>
+        <FormField Label="Organization name" For="t-name">
+          <input id="t-name" class="erp-input" @bind="_name" />
+        </FormField>
+        <FormField Label="Base currency" For="t-curr">
+          <input id="t-curr" class="erp-input mono" @bind="_currency" maxlength="3" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Provision</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="TenantDto"
+             Items="_tenants"
+             Loading="_loading"
+             EmptyTitle="No tenants registered"
+             EmptyDescription="Provision your first company tenant to start isolating data.">
+    <ChildContent>
+      <DataColumn TItem="TenantDto" Title="Code" SortBy="x => x.Code"><span class="mono">@context.Code</span></DataColumn>
+      <DataColumn TItem="TenantDto" Title="Name" SortBy="x => x.Name">@context.Name</DataColumn>
+      <DataColumn TItem="TenantDto" Title="Currency"><span class="mono">@context.BaseCurrency</span></DataColumn>
+      <DataColumn TItem="TenantDto" Title="Status">
+        <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? "Active" : "Inactive")" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<TenantDto>? _tenants;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _saving;
+  private string? _error;
+  private string _code = string.Empty;
+  private string _name = string.Empty;
+  private string _currency = "USD";
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetTenantsQuery());
+    if (res.IsSuccess) _tenants = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _saving = true;
+    _error = null;
+    var res = await Sender.Send(new CreateTenantCommand(_code, _name, _currency));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Tenant provisioned", res.Value.Code);
+      _code = string.Empty;
+      _name = string.Empty;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _saving = false;
+  }
+}

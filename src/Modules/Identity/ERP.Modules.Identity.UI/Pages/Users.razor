@@ -1,0 +1,99 @@
+@page "/identity/users"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Users — Ledger ERP</PageTitle>
+
+<PageHeader Title="Users"
+            Description="Manage user accounts and role assignments for this tenant.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add user")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New user">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Email" For="user-email">
+          <input id="user-email" type="email" class="erp-input" @bind="_email" placeholder="controller@company.com" />
+        </FormField>
+        <FormField Label="Display name" For="user-name">
+          <input id="user-name" class="erp-input" @bind="_displayName" placeholder="Abebe Bikila" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Create user</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="UserDto"
+             Items="_users"
+             Loading="_loading"
+             EmptyTitle="No users provisioned"
+             EmptyDescription="Add users to assign roles and enforce module-level permissions.">
+    <ChildContent>
+      <DataColumn TItem="UserDto" Title="Name" SortBy="x => x.DisplayName">@context.DisplayName</DataColumn>
+      <DataColumn TItem="UserDto" Title="Email" SortBy="x => x.Email"><span class="mono">@context.Email</span></DataColumn>
+      <DataColumn TItem="UserDto" Title="Roles">
+        @(context.Roles.Count == 0 ? "None" : string.Join(", ", context.Roles))
+      </DataColumn>
+      <DataColumn TItem="UserDto" Title="Status">
+        <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? "Active" : "Inactive")" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<UserDto>? _users;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _saving;
+  private string? _error;
+  private string _email = string.Empty;
+  private string _displayName = string.Empty;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetUsersQuery());
+    if (res.IsSuccess) _users = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _saving = true;
+    _error = null;
+    var res = await Sender.Send(new CreateUserCommand(_email, _displayName));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("User created", res.Value.Email);
+      _email = string.Empty;
+      _displayName = string.Empty;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _saving = false;
+  }
+}

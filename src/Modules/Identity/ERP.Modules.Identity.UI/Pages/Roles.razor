@@ -1,0 +1,101 @@
+@page "/identity/roles"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Roles — Ledger ERP</PageTitle>
+
+<PageHeader Title="Roles & permissions"
+            Description="Define RBAC roles and fine-grained permission claims across ERP modules.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add role")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New role">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Role name" For="role-name">
+          <input id="role-name" class="erp-input" @bind="_name" placeholder="Financial Controller" />
+        </FormField>
+        <FormField Label="Description" For="role-desc">
+          <input id="role-desc" class="erp-input" @bind="_description" placeholder="Approves periods and posts journals" />
+        </FormField>
+      </FieldGrid>
+      <FormField Label="Permissions (comma-separated)" For="role-perms" Hint="e.g. finance.accounts.read, finance.journals.post">
+        <input id="role-perms" class="erp-input mono" @bind="_permissionsText" />
+      </FormField>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Save role</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="RoleDto"
+             Items="_roles"
+             Loading="_loading"
+             EmptyTitle="No custom roles yet"
+             EmptyDescription="Create roles to group module permissions for users.">
+    <ChildContent>
+      <DataColumn TItem="RoleDto" Title="Role" SortBy="x => x.Name"><strong>@context.Name</strong></DataColumn>
+      <DataColumn TItem="RoleDto" Title="Description">@(context.Description ?? "—")</DataColumn>
+      <DataColumn TItem="RoleDto" Title="Permissions">
+        <span class="mono" style="font-size:var(--text-xs);">@string.Join(", ", context.Permissions)</span>
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<RoleDto>? _roles;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _saving;
+  private string? _error;
+  private string _name = string.Empty;
+  private string? _description;
+  private string _permissionsText = "finance.accounts.read, finance.journals.read";
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetRolesQuery());
+    if (res.IsSuccess) _roles = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _saving = true;
+    _error = null;
+    var perms = _permissionsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var res = await Sender.Send(new CreateRoleCommand(_name, _description, perms));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Role created", res.Value.Name);
+      _name = string.Empty;
+      _description = null;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _saving = false;
+  }
+}

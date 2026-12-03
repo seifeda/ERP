@@ -1,0 +1,215 @@
+@page "/finance/invoices"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Invoices & Payments — Ledger ERP</PageTitle>
+
+<PageHeader Title="Invoices & payments"
+            Description="Accounts Receivable (AR) customer invoices and Accounts Payable (AP) vendor bills.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New invoice")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="Create invoice">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Type" For="inv-type">
+          <select id="inv-type" class="erp-select" @bind="_type">
+            <option value="@InvoiceType.Receivable">Receivable (Customer)</option>
+            <option value="@InvoiceType.Payable">Payable (Vendor)</option>
+          </select>
+        </FormField>
+        <FormField Label="Customer / Vendor" For="inv-party">
+          <input id="inv-party" class="erp-input" @bind="_partyName" placeholder="Acme Trading PLC" />
+        </FormField>
+        <FormField Label="Issue date" For="inv-issue">
+          <input id="inv-issue" type="date" class="erp-input" @bind="_issueDate" />
+        </FormField>
+        <FormField Label="Due date" For="inv-due">
+          <input id="inv-due" type="date" class="erp-input" @bind="_dueDate" />
+        </FormField>
+        <FormField Label="Total amount" For="inv-amount">
+          <input id="inv-amount" type="number" step="0.01" min="0.01" class="erp-input tabular-nums" @bind="_totalAmount" />
+        </FormField>
+        <FormField Label="Currency" For="inv-curr">
+          <input id="inv-curr" class="erp-input mono" @bind="_currency" maxlength="3" />
+        </FormField>
+      </FieldGrid>
+
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Create & issue</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+@if (_payingInvoice is not null)
+{
+  <Panel Title="@($"Record payment for {_payingInvoice.InvoiceNumber}")">
+    <div style="display:flex; flex-direction:column; gap:var(--space-4);">
+      <BalanceLine LeftLabel="Invoice total"
+                   RightLabel="Paid after this"
+                   LeftAmount="_payingInvoice.TotalAmount"
+                   RightAmount="_payingInvoice.PaidAmount + _payAmount"
+                   Currency="@_payingInvoice.Currency" />
+
+      <FieldGrid>
+        <FormField Label="Payment amount" For="pay-amt" Hint="@($"Remaining balance: {_payingInvoice.BalanceDue:N2} {_payingInvoice.Currency}")">
+          <input id="pay-amt" type="number" step="0.01" min="0.01" class="erp-input tabular-nums" @bind="_payAmount" />
+        </FormField>
+        <FormField Label="Method" For="pay-method">
+          <select id="pay-method" class="erp-select" @bind="_payMethod">
+            @foreach (var m in Enum.GetValues<PaymentMethod>())
+            {
+              <option value="@m">@m</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Reference" For="pay-ref">
+          <input id="pay-ref" class="erp-input" @bind="_payRef" placeholder="Bank transfer ref" />
+        </FormField>
+      </FieldGrid>
+
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="RecordPaymentAsync">Record payment</Button>
+        <Button Variant="secondary" OnClick="() => _payingInvoice = null">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Toolbar>
+  <div style="display:flex; align-items:center; gap:var(--space-2);">
+    <select class="erp-select" style="width:auto;" @bind="_filterType" @bind:after="LoadAsync">
+      <option value="">All invoices (AR & AP)</option>
+      <option value="@InvoiceType.Receivable">Receivable (AR)</option>
+      <option value="@InvoiceType.Payable">Payable (AP)</option>
+    </select>
+  </div>
+  <Button Variant="secondary" Size="sm" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+</Toolbar>
+
+<Panel NoPadding="true">
+  <DataTable TItem="InvoiceDto"
+             Items="_invoices"
+             Loading="_loading"
+             EmptyTitle="No invoices yet"
+             EmptyDescription="Create a customer receivable or vendor payable invoice to track open balances and settlements.">
+    <ChildContent>
+      <DataColumn TItem="InvoiceDto" Title="Number" SortBy="x => x.InvoiceNumber"><span class="mono">@context.InvoiceNumber</span></DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Type" SortBy="x => x.Type">
+        <StatusBadge Tone="@(context.Type == InvoiceType.Receivable ? "info" : "neutral")" Label="@context.Type.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Party" SortBy="x => x.PartyName">@context.PartyName</DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Due" SortBy="x => x.DueDate"><span class="tabular-nums">@context.DueDate.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Total" Numeric="true" SortBy="x => x.TotalAmount"><Amount Value="@context.TotalAmount" Currency="@context.Currency" /></DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Balance" Numeric="true" SortBy="x => x.BalanceDue"><Amount Value="@context.BalanceDue" Currency="@context.Currency" /></DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Status" SortBy="x => x.Status">
+        <StatusBadge Tone="@StatusTone(context.Status)" Label="@context.Status.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="InvoiceDto" Title="Action">
+        @if (context.Status is InvoiceStatus.Issued or InvoiceStatus.PartiallyPaid)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => StartPayment(context)">Pay</Button>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<InvoiceDto>? _invoices;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _busy;
+  private string? _error;
+
+  private InvoiceType? _filterType;
+  private InvoiceType _type = InvoiceType.Receivable;
+  private string _partyName = string.Empty;
+  private DateOnly _issueDate = DateOnly.FromDateTime(DateTime.UtcNow);
+  private DateOnly _dueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
+  private decimal _totalAmount = 100m;
+  private string _currency = "USD";
+
+  private InvoiceDto? _payingInvoice;
+  private decimal _payAmount;
+  private PaymentMethod _payMethod = PaymentMethod.BankTransfer;
+  private string? _payRef;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetInvoicesQuery(_filterType));
+    if (res.IsSuccess) _invoices = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new CreateInvoiceCommand(_type, _partyName, _issueDate, _dueDate, _totalAmount, _currency));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Invoice created", res.Value.InvoiceNumber);
+      _partyName = string.Empty;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+
+  private void StartPayment(InvoiceDto inv)
+  {
+    _payingInvoice = inv;
+    _payAmount = inv.BalanceDue;
+    _payRef = null;
+    _error = null;
+  }
+
+  private async Task RecordPaymentAsync()
+  {
+    if (_payingInvoice is null) return;
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new RecordPaymentCommand(_payingInvoice.Id, _payAmount, _payMethod, _payRef));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Payment recorded", $"{res.Value.PaymentNumber} ({res.Value.Amount:N2} {res.Value.Currency})");
+      _payingInvoice = null;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+
+  private static string StatusTone(InvoiceStatus s) => s switch
+  {
+    InvoiceStatus.Paid => "success",
+    InvoiceStatus.PartiallyPaid => "warning",
+    InvoiceStatus.Issued => "info",
+    _ => "neutral"
+  };
+}

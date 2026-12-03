@@ -1,0 +1,145 @@
+@page "/finance/statements"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>Financial Statements — Ledger ERP</PageTitle>
+
+<PageHeader Title="Financial statements"
+            Description="Live Profit & Loss (Income Statement) and Balance Sheet derived from posted journal entries.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+  </Actions>
+</PageHeader>
+
+@if (_loading)
+{
+  <Panel><Skeleton Rows="6" /></Panel>
+}
+else
+{
+  @if (_balance is not null)
+  {
+    <BalanceLine LeftLabel="Total Assets"
+                 RightLabel="Liabilities + Equity + Net Income"
+                 LeftAmount="_balance.TotalAssets"
+                 RightAmount="_balance.TotalLiabilities + _balance.TotalEquity + _balance.RetainedNetIncome"
+                 Currency="USD" />
+  }
+
+  <div class="erp-field-grid">
+    <Panel Title="Profit & Loss (Income statement)" NoPadding="true">
+      @if (_income is not null)
+      {
+        <div class="erp-table-wrap">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var line in _income.RevenueLines)
+              {
+                <tr>
+                  <td><span class="mono">@line.AccountCode</span> @line.AccountName</td>
+                  <td class="num"><Amount Value="@line.Amount" /></td>
+                </tr>
+              }
+              <tr>
+                <td><strong>Total revenue</strong></td>
+                <td class="num"><strong><Amount Value="@_income.TotalRevenue" /></strong></td>
+              </tr>
+              @foreach (var line in _income.ExpenseLines)
+              {
+                <tr>
+                  <td><span class="mono">@line.AccountCode</span> @line.AccountName</td>
+                  <td class="num"><Amount Value="@line.Amount" /></td>
+                </tr>
+              }
+              <tr>
+                <td><strong>Total expenses</strong></td>
+                <td class="num"><strong><Amount Value="@_income.TotalExpenses" /></strong></td>
+              </tr>
+              <tr>
+                <td><strong>Net income</strong></td>
+                <td class="num"><strong><Amount Value="@_income.NetIncome" Currency="USD" /></strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      }
+    </Panel>
+
+    <Panel Title="Balance sheet" NoPadding="true">
+      @if (_balance is not null)
+      {
+        <div class="erp-table-wrap">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th class="num">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              @foreach (var line in _balance.AssetLines)
+              {
+                <tr>
+                  <td><span class="mono">@line.AccountCode</span> @line.AccountName</td>
+                  <td class="num"><Amount Value="@line.Amount" /></td>
+                </tr>
+              }
+              <tr>
+                <td><strong>Total assets</strong></td>
+                <td class="num"><strong><Amount Value="@_balance.TotalAssets" Currency="USD" /></strong></td>
+              </tr>
+              @foreach (var line in _balance.LiabilityLines)
+              {
+                <tr>
+                  <td><span class="mono">@line.AccountCode</span> @line.AccountName</td>
+                  <td class="num"><Amount Value="@line.Amount" /></td>
+                </tr>
+              }
+              @foreach (var line in _balance.EquityLines)
+              {
+                <tr>
+                  <td><span class="mono">@line.AccountCode</span> @line.AccountName</td>
+                  <td class="num"><Amount Value="@line.Amount" /></td>
+                </tr>
+              }
+              <tr>
+                <td>Current period net income</td>
+                <td class="num"><Amount Value="@_balance.RetainedNetIncome" /></td>
+              </tr>
+              <tr>
+                <td><strong>Liabilities + Equity</strong></td>
+                <td class="num"><strong><Amount Value="@(_balance.TotalLiabilities + _balance.TotalEquity + _balance.RetainedNetIncome)" Currency="USD" /></strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      }
+    </Panel>
+  </div>
+}
+
+@code {
+  private IncomeStatementDto? _income;
+  private BalanceSheetDto? _balance;
+  private bool _loading = true;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var incTask = Sender.Send(new GetIncomeStatementQuery());
+    var balTask = Sender.Send(new GetBalanceSheetQuery());
+    await Task.WhenAll(incTask, balTask);
+
+    if (incTask.Result.IsSuccess) _income = incTask.Result.Value;
+    if (balTask.Result.IsSuccess) _balance = balTask.Result.Value;
+    _loading = false;
+  }
+}

@@ -19,3 +19,12 @@ public sealed record FiscalPeriodClosed(
     int Year,
     int Month)
     : IntegrationEvent(TenantId, "finance", "fiscal-period-closed");
+
+public sealed record InvoicePaid(
+    Guid TenantId,
+    Guid InvoiceId,
+    Guid PaymentId,
+    string InvoiceNumber,
+    decimal Amount,
+    string Currency)
+    : IntegrationEvent(TenantId, "finance", "invoice-paid");
