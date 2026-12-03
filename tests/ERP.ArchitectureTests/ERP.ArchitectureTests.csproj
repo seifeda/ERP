@@ -24,5 +24,10 @@
     <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.Application\ERP.Modules.Identity.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.Infrastructure\ERP.Modules.Identity.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ERP.Modules.Identity.UI\ERP.Modules.Identity.UI.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.Contracts\ERP.Modules.Inventory.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.Domain\ERP.Modules.Inventory.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.Application\ERP.Modules.Inventory.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.Infrastructure\ERP.Modules.Inventory.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Inventory\ERP.Modules.Inventory.UI\ERP.Modules.Inventory.UI.csproj" />
   </ItemGroup>
 </Project>

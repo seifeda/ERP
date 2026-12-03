@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Web;
 using ERP.Modules.Finance.Application.Accounts;
+using ERP.Modules.Finance.Application.Banking;
 using ERP.Modules.Finance.Application.Invoices;
 using ERP.Modules.Finance.Application.Journals;
 using ERP.Modules.Finance.Application.Periods;
@@ -206,6 +207,34 @@ public static class FinanceEndpoints
         })
         .WithName("RecordInvoicePayment")
         .WithSummary("Record a payment against an invoice")
+        .RequirePermission(FinancePermissions.PaymentsWrite);
+
+        // Bank Reconciliation
+        group.MapGet("/reconciliation", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetBankReconciliationBoardQuery(), ct)).ToHttpResult())
+        .WithName("GetBankReconciliationBoard")
+        .WithSummary("Get bank statement lines and unreconciled payments")
+        .RequirePermission(FinancePermissions.PaymentsWrite);
+
+        group.MapPost("/reconciliation/lines", async (
+            AddBankStatementLineCommand command,
+            ISender sender,
+            CancellationToken ct) =>
+        {
+            var result = await sender.Send(command, ct);
+            return result.ToCreatedHttpResult(dto => $"/api/v1/finance/reconciliation/lines/{dto.Id}");
+        })
+        .WithName("AddBankStatementLine")
+        .WithSummary("Import or add a bank statement line")
+        .RequirePermission(FinancePermissions.PaymentsWrite);
+
+        group.MapPost("/payments/reconcile", async (
+            ReconcilePaymentCommand command,
+            ISender sender,
+            CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToHttpResult())
+        .WithName("ReconcilePayment")
+        .WithSummary("Match a bank statement line to a payment")
         .RequirePermission(FinancePermissions.PaymentsWrite);
     }
 }

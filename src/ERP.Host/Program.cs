@@ -9,6 +9,9 @@ using ERP.Modules.Finance.UI.Pages;
 using ERP.Modules.Identity.Infrastructure;
 using ERP.Modules.Identity.Infrastructure.Persistence;
 using ERP.Modules.Identity.UI.Pages;
+using ERP.Modules.Inventory.Infrastructure;
+using ERP.Modules.Inventory.Infrastructure.Persistence;
+using ERP.Modules.Inventory.UI.Pages;
 using ERP.UI.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -68,6 +71,7 @@ builder.Services.AddBuildingBlocks(builder.Configuration);
 IModule[] modules =
 [
     new FinanceModule(),
+    new InventoryModule(),
     new IdentityModule()
 ];
 
@@ -162,6 +166,7 @@ if (dbProvider.Equals("InMemory", StringComparison.OrdinalIgnoreCase))
 {
     using var scope = app.Services.CreateScope();
     await scope.ServiceProvider.GetRequiredService<FinanceDbContext>().Database.EnsureCreatedAsync();
+    await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Database.EnsureCreatedAsync();
     await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.EnsureCreatedAsync();
 }
 
@@ -197,7 +202,7 @@ foreach (var module in modules)
 // Blazor UI
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
-    .AddAdditionalAssemblies(typeof(ChartOfAccounts).Assembly, typeof(Users).Assembly);
+    .AddAdditionalAssemblies(typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(Users).Assembly);
 
 app.Run();
 

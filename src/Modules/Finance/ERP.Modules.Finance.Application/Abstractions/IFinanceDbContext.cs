@@ -1,4 +1,5 @@
 using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Domain.Banking;
 using ERP.Modules.Finance.Domain.Invoices;
 using ERP.Modules.Finance.Domain.Journals;
 using ERP.Modules.Finance.Domain.Periods;
@@ -15,6 +16,7 @@ public interface IFinanceDbContext
     DbSet<JournalLine> JournalLines { get; }
     DbSet<Invoice> Invoices { get; }
     DbSet<Payment> Payments { get; }
+    DbSet<BankStatementLine> BankStatementLines { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

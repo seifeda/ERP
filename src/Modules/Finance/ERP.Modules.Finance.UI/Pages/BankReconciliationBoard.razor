@@ -1,0 +1,169 @@
+@page "/finance/reconciliation"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Bank Reconciliation — Ledger ERP</PageTitle>
+
+<PageHeader Title="Bank reconciliation"
+            Description="Match imported bank statement lines against recorded invoice payments.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showAdd ? "x" : "plus")" OnClick="() => _showAdd = !_showAdd">
+      @(_showAdd ? "Cancel" : "Add statement line")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_board is not null)
+{
+  <BalanceLine LeftLabel="Statement total"
+               RightLabel="Reconciled"
+               LeftAmount="_board.TotalStatementAmount"
+               RightAmount="_board.ReconciledAmount"
+               Currency="USD" />
+}
+
+@if (_showAdd)
+{
+  <Panel Title="New bank statement line">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Bank account" For="bk-acc">
+          <input id="bk-acc" class="erp-input mono" @bind="_bankAcc" />
+        </FormField>
+        <FormField Label="Statement date" For="bk-date">
+          <input id="bk-date" type="date" class="erp-input" @bind="_stmtDate" />
+        </FormField>
+        <FormField Label="Description" For="bk-desc">
+          <input id="bk-desc" class="erp-input" @bind="_desc" placeholder="Wire transfer from Acme" />
+        </FormField>
+        <FormField Label="Amount" For="bk-amt">
+          <input id="bk-amt" type="number" step="0.01" class="erp-input tabular-nums" @bind="_amt" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="AddLineAsync">Save line</Button>
+        <Button Variant="secondary" OnClick="() => _showAdd = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<div class="erp-field-grid">
+  <Panel Title="Bank statement lines" NoPadding="true">
+    <DataTable TItem="BankStatementLineDto"
+               Items="_board?.StatementLines"
+               Loading="_loading"
+               EmptyTitle="No statement lines"
+               EmptyDescription="Add or import bank statement lines to begin reconciling.">
+      <ChildContent>
+        <DataColumn TItem="BankStatementLineDto" Title="Date"><span class="tabular-nums">@context.StatementDate.ToString("yyyy-MM-dd")</span></DataColumn>
+        <DataColumn TItem="BankStatementLineDto" Title="Description">@context.Description</DataColumn>
+        <DataColumn TItem="BankStatementLineDto" Title="Amount" Numeric="true"><Amount Value="@context.Amount" Currency="@context.Currency" /></DataColumn>
+        <DataColumn TItem="BankStatementLineDto" Title="Status">
+          <StatusBadge Tone="@(context.IsReconciled ? "success" : "warning")"
+                       Label="@(context.IsReconciled ? "Reconciled" : "Unmatched")" />
+        </DataColumn>
+        <DataColumn TItem="BankStatementLineDto" Title="Select">
+          @if (!context.IsReconciled)
+          {
+            <Button Variant="@(_selectedLineId == context.Id ? "primary" : "secondary")"
+                    Size="sm"
+                    OnClick="() => _selectedLineId = context.Id">
+              @(_selectedLineId == context.Id ? "Selected" : "Select")
+            </Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Unreconciled payments" NoPadding="true">
+    <DataTable TItem="PaymentDto"
+               Items="_board?.UnreconciledPayments"
+               Loading="_loading"
+               EmptyTitle="No unreconciled payments"
+               EmptyDescription="Payments recorded on invoices appear here until matched to a statement line.">
+      <ChildContent>
+        <DataColumn TItem="PaymentDto" Title="Number"><span class="mono">@context.PaymentNumber</span></DataColumn>
+        <DataColumn TItem="PaymentDto" Title="Method">@context.Method</DataColumn>
+        <DataColumn TItem="PaymentDto" Title="Amount" Numeric="true"><Amount Value="@context.Amount" Currency="@context.Currency" /></DataColumn>
+        <DataColumn TItem="PaymentDto" Title="Match">
+          <Button Variant="primary"
+                  Size="sm"
+                  Disabled="@(_selectedLineId == Guid.Empty || _busy)"
+                  OnClick="() => ReconcileAsync(context.Id)">
+            Match selected
+          </Button>
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private BankReconciliationBoardDto? _board;
+  private bool _loading = true;
+  private bool _showAdd;
+  private bool _busy;
+  private string? _error;
+
+  private Guid _selectedLineId;
+  private string _bankAcc = "1010";
+  private DateOnly _stmtDate = DateOnly.FromDateTime(DateTime.UtcNow);
+  private string _desc = string.Empty;
+  private decimal _amt = 100m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetBankReconciliationBoardQuery());
+    if (res.IsSuccess) _board = res.Value;
+    _loading = false;
+  }
+
+  private async Task AddLineAsync()
+  {
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new AddBankStatementLineCommand(_bankAcc, _stmtDate, _desc, _amt));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Statement line added");
+      _desc = string.Empty;
+      _showAdd = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+
+  private async Task ReconcileAsync(Guid paymentId)
+  {
+    if (_selectedLineId == Guid.Empty) return;
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new ReconcilePaymentCommand(_selectedLineId, paymentId));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Payment reconciled");
+      _selectedLineId = Guid.Empty;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+}

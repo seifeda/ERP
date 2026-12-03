@@ -1,0 +1,46 @@
+@page "/inventory/movements"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>Stock Movements — Ledger ERP</PageTitle>
+
+<PageHeader Title="Stock movement ledger"
+            Description="Immutable audit trail of receipts, issues, transfers, and cycle-count adjustments.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+  </Actions>
+</PageHeader>
+
+<Panel NoPadding="true">
+  <DataTable TItem="StockMovementDto"
+             Items="_movements"
+             Loading="_loading"
+             EmptyTitle="No stock movements yet"
+             EmptyDescription="Receive or adjust stock on the Stock & items page to record ledger movements.">
+    <ChildContent>
+      <DataColumn TItem="StockMovementDto" Title="When" SortBy="x => x.MovedAt"><span class="tabular-nums">@context.MovedAt.ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="Type" SortBy="x => x.Type"><StatusBadge Tone="info" Label="@context.Type.ToString()" /></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="SKU" SortBy="x => x.Sku"><span class="mono">@context.Sku</span></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="Item">@context.ItemName</DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="From"><span class="mono">@(context.FromWarehouse ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="To"><span class="mono">@(context.ToWarehouse ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="Quantity" Numeric="true"><Amount Value="@context.Quantity" /></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="Reference">@context.Reference</DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<StockMovementDto>? _movements;
+  private bool _loading = true;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetStockMovementsQuery());
+    if (res.IsSuccess) _movements = res.Value.ToList();
+    _loading = false;
+  }
+}

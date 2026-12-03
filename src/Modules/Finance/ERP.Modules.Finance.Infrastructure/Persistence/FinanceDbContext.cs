@@ -1,6 +1,7 @@
 using ERP.BuildingBlocks.Persistence;
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Domain.Accounts;
+using ERP.Modules.Finance.Domain.Banking;
 using ERP.Modules.Finance.Domain.Invoices;
 using ERP.Modules.Finance.Domain.Journals;
 using ERP.Modules.Finance.Domain.Periods;
@@ -23,6 +24,7 @@ public sealed class FinanceDbContext(
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -99,6 +101,18 @@ public sealed class FinanceDbContext(
             b.Property(x => x.Reference).HasMaxLength(120);
             b.HasIndex(x => new { x.TenantId, x.PaymentNumber }).IsUnique();
             b.HasIndex(x => x.InvoiceId);
+        });
+
+        modelBuilder.Entity<BankStatementLine>(b =>
+        {
+            b.ToTable("bank_statement_lines");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.BankAccountCode).HasMaxLength(32).IsRequired();
+            b.Property(x => x.Description).HasMaxLength(250).IsRequired();
+            b.Property(x => x.Reference).HasMaxLength(120);
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.Amount).HasPrecision(19, 4);
+            b.HasIndex(x => new { x.TenantId, x.StatementDate });
         });
     }
 }

@@ -2,6 +2,7 @@ using ERP.BuildingBlocks;
 using ERP.BuildingBlocks.Modules;
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Application.Accounts;
+using ERP.Modules.Finance.Application.Banking;
 using ERP.Modules.Finance.Application.Invoices;
 using ERP.Modules.Finance.Application.Journals;
 using ERP.Modules.Finance.Application.Periods;
@@ -32,6 +33,7 @@ public sealed class FinanceModule : IModule
             new("Chart of accounts", "/finance/accounts", FinancePermissions.AccountsRead),
             new("Journal entries", "/finance/journals", FinancePermissions.JournalsRead),
             new("Invoices & payments", "/finance/invoices", FinancePermissions.InvoicesRead),
+            new("Bank reconciliation", "/finance/reconciliation", FinancePermissions.PaymentsWrite),
             new("Trial balance", "/finance/trial-balance", FinancePermissions.ReportsRead),
             new("Financial statements", "/finance/statements", FinancePermissions.ReportsRead),
             new("Fiscal periods", "/finance/periods", FinancePermissions.PeriodsRead)
@@ -64,6 +66,10 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IRequestHandler<IssueInvoiceCommand, Result>, IssueInvoiceHandler>();
         services.AddScoped<IRequestHandler<RecordPaymentCommand, Result<PaymentDto>>, RecordPaymentHandler>();
         services.AddScoped<IRequestHandler<GetInvoicesQuery, Result<IReadOnlyList<InvoiceDto>>>, GetInvoicesHandler>();
+
+        services.AddScoped<IRequestHandler<AddBankStatementLineCommand, Result<BankStatementLineDto>>, AddBankStatementLineHandler>();
+        services.AddScoped<IRequestHandler<ReconcilePaymentCommand, Result>, ReconcilePaymentHandler>();
+        services.AddScoped<IRequestHandler<GetBankReconciliationBoardQuery, Result<BankReconciliationBoardDto>>, GetBankReconciliationBoardHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

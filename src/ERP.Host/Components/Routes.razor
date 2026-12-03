@@ -1,8 +1,9 @@
 @using ERP.Modules.Finance.UI.Pages
+@using ERP.Modules.Inventory.UI.Pages
 @using ERP.Modules.Identity.UI.Pages
 
 <Router AppAssembly="typeof(Program).Assembly"
-        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly, typeof(Users).Assembly }">
+        AdditionalAssemblies="new[] { typeof(ChartOfAccounts).Assembly, typeof(StockOverview).Assembly, typeof(Users).Assembly }">
   <Found Context="routeData">
     <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
     <FocusOnNavigate RouteData="routeData" Selector="h1" />

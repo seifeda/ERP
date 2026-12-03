@@ -1,0 +1,177 @@
+@page "/inventory/stock"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Stock & Items — Ledger ERP</PageTitle>
+
+<PageHeader Title="Stock & items"
+            Description="SKU master catalog, available balances, reorder thresholds, and stock adjustments.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add SKU")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New stock item">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="SKU" For="sku-code"><input id="sku-code" class="erp-input mono" @bind="_sku" placeholder="SKU-1001" /></FormField>
+        <FormField Label="Item name" For="sku-name"><input id="sku-name" class="erp-input" @bind="_name" placeholder="Steel Bearing 24mm" /></FormField>
+        <FormField Label="Unit of measure" For="sku-uom"><input id="sku-uom" class="erp-input mono" @bind="_uom" /></FormField>
+        <FormField Label="Reorder point" For="sku-rop"><input id="sku-rop" type="number" step="1" min="0" class="erp-input tabular-nums" @bind="_reorderPoint" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateItemAsync">Save item</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+@if (_adjustingItem is not null)
+{
+  <Panel Title="@($"Receive / adjust stock for {_adjustingItem.Sku}")">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Warehouse" For="adj-wh">
+          <select id="adj-wh" class="erp-select" @bind="_adjWarehouseId">
+            <option value="@Guid.Empty">Select warehouse...</option>
+            @foreach (var w in _warehouses)
+            {
+              <option value="@w.Id">@w.Code — @w.Name</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Quantity delta (+ receipt, - issue)" For="adj-qty">
+          <input id="adj-qty" type="number" step="0.01" class="erp-input tabular-nums" @bind="_adjDelta" />
+        </FormField>
+        <FormField Label="Reference" For="adj-ref">
+          <input id="adj-ref" class="erp-input" @bind="_adjRef" placeholder="PO-2026-001 or Cycle Count" />
+        </FormField>
+        <FormField Label="Lot number (optional)" For="adj-lot">
+          <input id="adj-lot" class="erp-input mono" @bind="_adjLot" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="AdjustStockAsync">Post adjustment</Button>
+        <Button Variant="secondary" OnClick="() => _adjustingItem = null">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="StockItemDto"
+             Items="_items"
+             Loading="_loading"
+             EmptyTitle="No stock items yet"
+             EmptyDescription="Add your first SKU to track warehouse balances and reorder alerts.">
+    <ChildContent>
+      <DataColumn TItem="StockItemDto" Title="SKU" SortBy="x => x.Sku"><span class="mono">@context.Sku</span></DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Name" SortBy="x => x.Name">@context.Name</DataColumn>
+      <DataColumn TItem="StockItemDto" Title="UOM"><span class="mono">@context.Uom</span></DataColumn>
+      <DataColumn TItem="StockItemDto" Title="On hand" Numeric="true" SortBy="x => x.TotalOnHand"><Amount Value="@context.TotalOnHand" /></DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Reserved" Numeric="true" SortBy="x => x.TotalReserved"><Amount Value="@context.TotalReserved" /></DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Available" Numeric="true" SortBy="x => x.TotalAvailable"><Amount Value="@context.TotalAvailable" /></DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Status">
+        <StatusBadge Tone="@(context.IsLowStock ? "warning" : "success")"
+                     Label="@(context.IsLowStock ? "Low stock" : "Healthy")" />
+      </DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Action">
+        <Button Variant="secondary" Size="sm" OnClick="() => StartAdjust(context)">Adjust</Button>
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<StockItemDto>? _items;
+  private List<WarehouseDto> _warehouses = [];
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _busy;
+  private string? _error;
+
+  private string _sku = string.Empty;
+  private string _name = string.Empty;
+  private string _uom = "EA";
+  private decimal _reorderPoint = 10m;
+
+  private StockItemDto? _adjustingItem;
+  private Guid _adjWarehouseId;
+  private decimal _adjDelta = 10m;
+  private string _adjRef = string.Empty;
+  private string? _adjLot;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var itemsTask = Sender.Send(new GetStockOverviewQuery());
+    var whTask = Sender.Send(new GetWarehousesQuery());
+    await Task.WhenAll(itemsTask, whTask);
+
+    if (itemsTask.Result.IsSuccess) _items = itemsTask.Result.Value.ToList();
+    if (whTask.Result.IsSuccess) _warehouses = whTask.Result.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateItemAsync()
+  {
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new CreateStockItemCommand(_sku, _name, _uom, _reorderPoint));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("SKU created", res.Value.Sku);
+      _sku = string.Empty;
+      _name = string.Empty;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+
+  private void StartAdjust(StockItemDto item)
+  {
+    _adjustingItem = item;
+    _adjWarehouseId = _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
+    _adjRef = string.Empty;
+    _adjLot = null;
+    _error = null;
+  }
+
+  private async Task AdjustStockAsync()
+  {
+    if (_adjustingItem is null) return;
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new AdjustStockCommand(_adjustingItem.Id, _adjWarehouseId, _adjDelta, _adjRef, "DEFAULT", _adjLot));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Stock updated", _adjustingItem.Sku);
+      _adjustingItem = null;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+}

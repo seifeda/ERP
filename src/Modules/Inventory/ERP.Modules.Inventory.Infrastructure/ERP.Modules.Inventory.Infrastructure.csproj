@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ERP.Modules.Inventory.Infrastructure</RootNamespace>
+    <AssemblyName>ERP.Modules.Inventory.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\ERP.BuildingBlocks\ERP.BuildingBlocks.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Inventory.Application\ERP.Modules.Inventory.Application.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Inventory.Contracts\ERP.Modules.Inventory.Contracts.csproj" />
+    <ProjectReference Include="..\ERP.Modules.Inventory.Domain\ERP.Modules.Inventory.Domain.csproj" />
+  </ItemGroup>
+</Project>

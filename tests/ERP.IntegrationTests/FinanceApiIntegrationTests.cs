@@ -64,6 +64,23 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
             Permissions = AccountantPermissions
         });
         roleRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var whRes = await client.PostAsJsonAsync("/api/v1/inventory/warehouses", new
+        {
+            Code = "WH-MAIN",
+            Name = "Main Hub",
+            Address = "Addis Ababa"
+        });
+        whRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var skuRes = await client.PostAsJsonAsync("/api/v1/inventory/items", new
+        {
+            Sku = "SKU-100",
+            Name = "Industrial Bearing",
+            Uom = "EA",
+            ReorderPoint = 5m
+        });
+        skuRes.StatusCode.ShouldBe(HttpStatusCode.Created);
     }
 
     [Fact]

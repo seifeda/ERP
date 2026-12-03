@@ -123,4 +123,23 @@ public sealed class ModuleBoundaryTests
 
         result.IsSuccessful.ShouldBeTrue();
     }
+
+    [Fact]
+    public void Inventory_ShouldNotReference_FinanceOrIdentityInternals()
+    {
+        var result = Types.InAssembly(typeof(ERP.Modules.Inventory.Infrastructure.InventoryModule).Assembly)
+            .ShouldNot()
+            .HaveDependencyOnAny(
+                "ERP.Modules.Finance.Domain",
+                "ERP.Modules.Finance.Application",
+                "ERP.Modules.Finance.Infrastructure",
+                "ERP.Modules.Finance.UI",
+                "ERP.Modules.Identity.Domain",
+                "ERP.Modules.Identity.Application",
+                "ERP.Modules.Identity.Infrastructure",
+                "ERP.Modules.Identity.UI")
+            .GetResult();
+
+        result.IsSuccessful.ShouldBeTrue();
+    }
 }

@@ -1,0 +1,96 @@
+@page "/inventory/warehouses"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Warehouses — Ledger ERP</PageTitle>
+
+<PageHeader Title="Warehouses"
+            Description="Physical storage locations and distribution hubs.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "Add warehouse")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New warehouse">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Code" For="wh-code"><input id="wh-code" class="erp-input mono" @bind="_code" placeholder="WH-MAIN" /></FormField>
+        <FormField Label="Name" For="wh-name"><input id="wh-name" class="erp-input" @bind="_name" placeholder="Main Distribution Hub" /></FormField>
+      </FieldGrid>
+      <FormField Label="Address" For="wh-addr"><input id="wh-addr" class="erp-input" @bind="_address" /></FormField>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Save warehouse</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="WarehouseDto"
+             Items="_warehouses"
+             Loading="_loading"
+             EmptyTitle="No warehouses configured"
+             EmptyDescription="Create a warehouse before receiving or adjusting inventory.">
+    <ChildContent>
+      <DataColumn TItem="WarehouseDto" Title="Code" SortBy="x => x.Code"><span class="mono">@context.Code</span></DataColumn>
+      <DataColumn TItem="WarehouseDto" Title="Name" SortBy="x => x.Name">@context.Name</DataColumn>
+      <DataColumn TItem="WarehouseDto" Title="Address">@(context.Address ?? "—")</DataColumn>
+      <DataColumn TItem="WarehouseDto" Title="Status">
+        <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? "Active" : "Inactive")" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<WarehouseDto>? _warehouses;
+  private bool _loading = true;
+  private bool _showCreate;
+  private bool _busy;
+  private string? _error;
+  private string _code = string.Empty;
+  private string _name = string.Empty;
+  private string? _address;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetWarehousesQuery());
+    if (res.IsSuccess) _warehouses = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new CreateWarehouseCommand(_code, _name, _address));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Warehouse created", res.Value.Code);
+      _code = string.Empty;
+      _name = string.Empty;
+      _address = null;
+      _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _busy = false;
+  }
+}
