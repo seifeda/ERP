@@ -26,9 +26,9 @@ public static class FinanceEndpoints
         group.MapGet("/accounts", async (
             string? search,
             AccountType? type,
-            bool activeOnly,
             ISender sender,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            bool activeOnly = false) =>
         {
             var result = await sender.Send(new GetChartOfAccountsQuery(search, type, activeOnly), ct);
             return result.ToHttpResult();

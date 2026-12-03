@@ -91,7 +91,7 @@ public sealed class ModuleBoundaryTests
     [Fact]
     public void FinanceModule_ShouldImplement_IModule()
     {
-        typeof(FinanceModule).ShouldBeAssignableTo<ERP.BuildingBlocks.Modules.IModule>();
+        typeof(FinanceModule).IsAssignableTo(typeof(ERP.BuildingBlocks.Modules.IModule)).ShouldBeTrue();
     }
 
     [Fact]

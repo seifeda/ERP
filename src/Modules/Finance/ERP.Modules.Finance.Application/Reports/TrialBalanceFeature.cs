@@ -44,23 +44,22 @@ public sealed class GetTrialBalanceHandler(IFinanceDbContext db)
             entriesQuery = entriesQuery.Where(j => j.EntryDate <= asOf);
         }
 
-        var postedLines = await entriesQuery
+        var postedLinesList = await entriesQuery
             .SelectMany(j => j.Lines)
+            .ToListAsync(ct);
+
+        var postedLines = postedLinesList
             .GroupBy(l => l.AccountId)
-            .Select(g => new
-            {
-                AccountId = g.Key,
-                Debit = g.Sum(x => x.Debit),
-                Credit = g.Sum(x => x.Credit)
-            })
-            .ToDictionaryAsync(x => x.AccountId, ct);
+            .ToDictionary(
+                g => g.Key,
+                g => (Debit: g.Sum(x => x.Debit), Credit: g.Sum(x => x.Credit)));
 
         var rows = new List<TrialBalanceRowDto>(accounts.Count);
         foreach (var account in accounts)
         {
             postedLines.TryGetValue(account.Id, out var sums);
-            var debit = sums?.Debit ?? 0m;
-            var credit = sums?.Credit ?? 0m;
+            var debit = sums.Debit;
+            var credit = sums.Credit;
             rows.Add(new TrialBalanceRowDto(
                 account.Id,
                 account.Code,

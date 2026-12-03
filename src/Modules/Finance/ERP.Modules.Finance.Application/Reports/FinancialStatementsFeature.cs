@@ -46,11 +46,10 @@ public sealed class GetIncomeStatementHandler(IFinanceDbContext db)
         if (request.FromDate is { } from) entries = entries.Where(j => j.EntryDate >= from);
         if (request.ToDate is { } to) entries = entries.Where(j => j.EntryDate <= to);
 
-        var sums = await entries
-            .SelectMany(j => j.Lines)
+        var lines = await entries.SelectMany(j => j.Lines).ToListAsync(ct);
+        var sums = lines
             .GroupBy(l => l.AccountId)
-            .Select(g => new { AccountId = g.Key, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) })
-            .ToDictionaryAsync(x => x.AccountId, ct);
+            .ToDictionary(g => g.Key, g => (Debit: g.Sum(x => x.Debit), Credit: g.Sum(x => x.Credit)));
 
         var rev = new List<StatementLineDto>();
         var exp = new List<StatementLineDto>();
@@ -58,8 +57,8 @@ public sealed class GetIncomeStatementHandler(IFinanceDbContext db)
         foreach (var acc in accounts)
         {
             sums.TryGetValue(acc.Id, out var s);
-            var debit = s?.Debit ?? 0m;
-            var credit = s?.Credit ?? 0m;
+            var debit = s.Debit;
+            var credit = s.Credit;
 
             if (acc.Type == AccountType.Revenue)
             {
@@ -89,11 +88,10 @@ public sealed class GetBalanceSheetHandler(IFinanceDbContext db)
         var entries = db.JournalEntries.AsNoTracking().Where(j => j.Status == JournalStatus.Posted);
         if (request.AsOfDate is { } asOf) entries = entries.Where(j => j.EntryDate <= asOf);
 
-        var sums = await entries
-            .SelectMany(j => j.Lines)
+        var lines = await entries.SelectMany(j => j.Lines).ToListAsync(ct);
+        var sums = lines
             .GroupBy(l => l.AccountId)
-            .Select(g => new { AccountId = g.Key, Debit = g.Sum(x => x.Debit), Credit = g.Sum(x => x.Credit) })
-            .ToDictionaryAsync(x => x.AccountId, ct);
+            .ToDictionary(g => g.Key, g => (Debit: g.Sum(x => x.Debit), Credit: g.Sum(x => x.Credit)));
 
         var assets = new List<StatementLineDto>();
         var liabilities = new List<StatementLineDto>();
@@ -103,8 +101,8 @@ public sealed class GetBalanceSheetHandler(IFinanceDbContext db)
         foreach (var acc in accounts)
         {
             sums.TryGetValue(acc.Id, out var s);
-            var debit = s?.Debit ?? 0m;
-            var credit = s?.Credit ?? 0m;
+            var debit = s.Debit;
+            var credit = s.Credit;
 
             switch (acc.Type)
             {
