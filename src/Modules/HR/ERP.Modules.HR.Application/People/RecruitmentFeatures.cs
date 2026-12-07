@@ -229,7 +229,7 @@ public sealed class ConvertOfferToEmployeeHandler(IHrDbContext db, ITenantContex
         db.StageIntegrationEvent(new EmployeeOnboarded(tenant.TenantId, employee.Id, employee.EmpCode, employee.FullName));
         await db.SaveChangesAsync(ct);
         return new EmployeeDto(employee.Id, employee.EmpCode, employee.FullName, employee.Email, employee.BaseMonthlySalary, employee.HireDate, employee.Status,
-            employee.OrganizationId, employee.OrganizationUnitId, employee.PositionId, employee.EmploymentType, employee.Phone, employee.DateOfBirth, employee.Gender, employee.Address);
+            employee.OrganizationId, employee.OrganizationUnitId, employee.PositionId, employee.EmploymentType, employee.Phone, employee.DateOfBirth, employee.Gender, employee.Address, employee.IdentityUserId);
     }
 }
 public sealed record GetOnboardingTasksQuery(Guid? EmployeeId = null) : IQuery<IReadOnlyList<OnboardingTaskDto>>;

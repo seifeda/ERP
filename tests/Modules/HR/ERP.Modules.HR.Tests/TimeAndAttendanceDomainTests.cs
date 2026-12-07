@@ -39,4 +39,26 @@ public sealed class TimeAndAttendanceDomainTests
         request.Decide(true).IsSuccess.ShouldBeTrue();
         request.Decide(false).Error.Code.ShouldBe("hr.overtime.decided");
     }
+
+    [Fact]
+    public void AttendancePolicy_ValidatesAndRetainsCompanyTimeWindows()
+    {
+        var policy = AttendancePolicy.Configure(TenantId, "Africa/Nairobi", 60, 120, 15, 240);
+        policy.IsSuccess.ShouldBeTrue();
+        policy.Value.TimeZoneId.ShouldBe("Africa/Nairobi");
+        policy.Value.ClockInOpensMinutesBeforeShift.ShouldBe(60);
+
+        var invalid = AttendancePolicy.Configure(TenantId, "Africa/Nairobi", 721, 120, 15, 240);
+        invalid.IsFailure.ShouldBeTrue();
+        invalid.Error.Code.ShouldBe("hr.attendance_policy.invalid");
+    }
+
+    [Fact]
+    public void EmployeeCanBeLinkedToOnlyAnExplicitIdentityUserId()
+    {
+        var employee = Employee.Onboard(TenantId, "EMP-ATT-1", "Grace Hopper", "grace@example.test", 0, new DateOnly(2026, 1, 1)).Value;
+        employee.LinkIdentityUser("identity-user-42").IsSuccess.ShouldBeTrue();
+        employee.IdentityUserId.ShouldBe("identity-user-42");
+        employee.LinkIdentityUser(" ").IsFailure.ShouldBeTrue();
+    }
 }

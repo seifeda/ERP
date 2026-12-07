@@ -33,7 +33,7 @@ public sealed class GetEmployeeProfileHandler(IHrDbContext db) : IRequestHandler
         var e = await db.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == r.EmployeeId, ct);
         if (e is null) return Error.NotFound("hr.employee.not_found", "Employee not found.");
         var employee = new EmployeeDto(e.Id, e.EmpCode, e.FullName, e.Email, e.BaseMonthlySalary, e.HireDate,
-            e.Status, e.OrganizationId, e.OrganizationUnitId, e.PositionId, e.EmploymentType, e.Phone, e.DateOfBirth, e.Gender, e.Address);
+            e.Status, e.OrganizationId, e.OrganizationUnitId, e.PositionId, e.EmploymentType, e.Phone, e.DateOfBirth, e.Gender, e.Address, e.IdentityUserId);
         return new EmployeeProfileDto(employee,
             await db.EmploymentHistory.AsNoTracking().Where(x => x.EmployeeId == e.Id).OrderByDescending(x => x.EffectiveDate)
                 .Select(x => new EmploymentHistoryDto(x.ChangeType, x.EffectiveDate, x.PreviousOrganizationId, x.PreviousOrganizationUnitId,
@@ -70,6 +70,20 @@ public sealed class UpdateEmployeePersonalDetailsHandler(IHrDbContext db) : IReq
         if (employee is null) return Error.NotFound("hr.employee.not_found", "Employee not found.");
         var result = employee.UpdatePersonalDetails(r.FullName, r.Email, r.Phone, r.DateOfBirth, r.Gender, r.Address);
         if (result.IsFailure) return result; await db.SaveChangesAsync(ct); return Result.Success();
+    }
+}
+
+public sealed record LinkEmployeeIdentityCommand(Guid EmployeeId, string IdentityUserId) : ICommand;
+public sealed class LinkEmployeeIdentityHandler(IHrDbContext db) : IRequestHandler<LinkEmployeeIdentityCommand, Result>
+{
+    public async Task<Result> Handle(LinkEmployeeIdentityCommand r, CancellationToken ct)
+    {
+        var employee = await db.Employees.FirstOrDefaultAsync(x => x.Id == r.EmployeeId, ct);
+        if (employee is null) return Error.NotFound("hr.employee.not_found", "Employee not found.");
+        if (await db.Employees.AnyAsync(x => x.Id != employee.Id && x.IdentityUserId == r.IdentityUserId, ct))
+            return Error.Conflict("hr.employee.identity_already_linked", "This sign-in user is already linked to another employee in this tenant.");
+        var result = employee.LinkIdentityUser(r.IdentityUserId); if (result.IsFailure) return result;
+        await db.SaveChangesAsync(ct); return Result.Success();
     }
 }
 

@@ -11,7 +11,7 @@ namespace ERP.Modules.HR.Application.People;
 
 public sealed record EmployeeDto(Guid Id, string EmpCode, string FullName, string Email, decimal BaseMonthlySalary, DateOnly HireDate,
     EmployeeStatus Status, Guid? OrganizationId = null, Guid? OrganizationUnitId = null, Guid? PositionId = null,
-    EmploymentType EmploymentType = EmploymentType.FullTime, string Phone = "", DateOnly? DateOfBirth = null, string Gender = "", string Address = "");
+    EmploymentType EmploymentType = EmploymentType.FullTime, string Phone = "", DateOnly? DateOfBirth = null, string Gender = "", string Address = "", string? IdentityUserId = null);
 public sealed record LeaveRequestDto(Guid Id, Guid EmployeeId, string EmployeeName, string LeaveType, DateOnly StartDate, DateOnly EndDate, LeaveStatus Status);
 public sealed record PayslipDto(Guid Id, Guid EmployeeId, string EmployeeName, decimal GrossPay, decimal Deductions, decimal NetPay);
 public sealed record PayrollRunDto(Guid Id, string RunNumber, DateOnly PeriodStart, DateOnly PeriodEnd, PayrollStatus Status, decimal TotalGross, decimal TotalNet, IReadOnlyList<PayslipDto> Payslips);
@@ -74,7 +74,7 @@ public sealed class OnboardEmployeeHandler(IHrDbContext db, ITenantContext tenan
         await db.SaveChangesAsync(ct);
 
         return new EmployeeDto(emp.Id, emp.EmpCode, emp.FullName, emp.Email, emp.BaseMonthlySalary, emp.HireDate, emp.Status,
-            emp.OrganizationId, emp.OrganizationUnitId, emp.PositionId, emp.EmploymentType, emp.Phone, emp.DateOfBirth, emp.Gender, emp.Address);
+            emp.OrganizationId, emp.OrganizationUnitId, emp.PositionId, emp.EmploymentType, emp.Phone, emp.DateOfBirth, emp.Gender, emp.Address, emp.IdentityUserId);
     }
 }
 
@@ -84,7 +84,7 @@ public sealed class GetEmployeesHandler(IHrDbContext db) : IRequestHandler<GetEm
     public async Task<Result<IReadOnlyList<EmployeeDto>>> Handle(GetEmployeesQuery request, CancellationToken ct) =>
         await db.Employees.AsNoTracking().OrderBy(e => e.EmpCode)
             .Select(e => new EmployeeDto(e.Id, e.EmpCode, e.FullName, e.Email, e.BaseMonthlySalary, e.HireDate, e.Status,
-                e.OrganizationId, e.OrganizationUnitId, e.PositionId, e.EmploymentType, e.Phone, e.DateOfBirth, e.Gender, e.Address))
+                e.OrganizationId, e.OrganizationUnitId, e.PositionId, e.EmploymentType, e.Phone, e.DateOfBirth, e.Gender, e.Address, e.IdentityUserId))
             .ToListAsync(ct);
 }
 

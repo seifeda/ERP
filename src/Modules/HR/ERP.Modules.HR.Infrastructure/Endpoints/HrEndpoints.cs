@@ -3,6 +3,7 @@ using ERP.Modules.HR.Application.People;
 using ERP.Modules.HR.Application.Organization;
 using ERP.Modules.HR.Contracts;
 using ERP.Modules.HR.Domain.People;
+using ERP.SharedKernel.Abstractions;
 using ERP.SharedKernel.Messaging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -52,6 +53,9 @@ public static class HrEndpoints
             (await sender.Send(new UpdateEmployeePersonalDetailsCommand(id, request.FullName, request.Email, request.Phone,
                 request.DateOfBirth, request.Gender, request.Address), ct)).ToHttpResult())
             .RequirePermission(HrPermissions.EmployeeSensitiveWrite).WithName("UpdateHrEmployeePersonalDetails").WithSummary("Update an employee's permitted personal details.");
+        group.MapPut("/employees/{id:guid}/identity-account", async (Guid id, LinkEmployeeIdentityRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new LinkEmployeeIdentityCommand(id, request.IdentityUserId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeeEmploymentWrite).WithName("LinkHrEmployeeIdentity").WithSummary("Link an employee profile to one tenant identity user for self-service.");
         group.MapPost("/employees/{id:guid}/assignments", async (Guid id, ChangeEmployeeAssignmentRequest request, ISender sender, CancellationToken ct) =>
             (await sender.Send(new ChangeEmployeeAssignmentCommand(id, request.OrganizationId, request.OrganizationUnitId, request.PositionId,
                 request.EmploymentType, request.ChangeType, request.EffectiveDate, request.Reason), ct)).ToHttpResult())
@@ -109,6 +113,27 @@ public static class HrEndpoints
         group.MapGet("/attendance", async (DateOnly from, DateOnly to, Guid? employeeId, ISender sender, CancellationToken ct) =>
             (await sender.Send(new GetAttendanceQuery(from, to, employeeId), ct)).ToHttpResult())
             .RequirePermission(HrPermissions.AttendanceRead).WithName("GetHrAttendance");
+        group.MapGet("/attendance/policy", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetAttendancePolicyQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendanceRead).WithName("GetHrAttendancePolicy");
+        group.MapPut("/attendance/policy", async (ConfigureAttendancePolicyCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendancePolicyWrite).WithName("ConfigureHrAttendancePolicy");
+        group.MapGet("/shifts/patterns", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetShiftPatternsQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendanceRead).WithName("GetHrShiftPatterns");
+        group.MapGet("/shifts/assignments", async (Guid? employeeId, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetShiftAssignmentsQuery(employeeId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendanceRead).WithName("GetHrShiftAssignments");
+        group.MapGet("/attendance/me", async (ICurrentUser currentUser, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetMyAttendanceStatusQuery(currentUser.UserId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendanceSelf).WithName("GetMyHrAttendance");
+        group.MapPost("/attendance/me/clock-in", async (ICurrentUser currentUser, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ClockInForMeCommand(currentUser.UserId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendanceSelf).WithName("ClockInForMe");
+        group.MapPost("/attendance/me/clock-out", async (ICurrentUser currentUser, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ClockOutForMeCommand(currentUser.UserId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.AttendanceSelf).WithName("ClockOutForMe");
         group.MapPost("/attendance/clock-in", async (ClockInCommand command, ISender sender, CancellationToken ct) =>
             (await sender.Send(command, ct)).ToCreatedHttpResult(x => $"/api/v1/hr/attendance/{x.Id}"))
             .RequirePermission(HrPermissions.AttendanceWrite).WithName("HrClockIn").WithSummary("Record a manual, mobile GPS, or external time-clock check-in.");
@@ -215,6 +240,7 @@ public sealed record RestructureOrganizationUnitRequest(Guid? ParentUnitId, stri
     ERP.Modules.HR.Domain.People.OrganizationUnitType Type, DateOnly EffectiveDate, DateOnly? EffectiveTo, string Reason);
 
 public sealed record UpdateEmployeePersonalDetailsRequest(string FullName, string Email, string Phone, DateOnly? DateOfBirth, string Gender, string Address);
+public sealed record LinkEmployeeIdentityRequest(string IdentityUserId);
 public sealed record ChangeEmployeeAssignmentRequest(Guid OrganizationId, Guid OrganizationUnitId, Guid PositionId,
     ERP.Modules.HR.Domain.People.EmploymentType EmploymentType, ERP.Modules.HR.Domain.People.EmploymentChangeType ChangeType,
     DateOnly EffectiveDate, string Reason);

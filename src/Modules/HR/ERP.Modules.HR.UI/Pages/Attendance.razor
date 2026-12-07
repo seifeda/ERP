@@ -1,27 +1,52 @@
 @page "/hr/attendance"
+@attribute [Authorize(Policy = "perm:hr.attendance.policy.write")]
 @rendermode InteractiveServer
 @inject ISender Sender
 @inject ToastService Toasts
 
 <PageTitle>Attendance & Shifts — Ledger ERP</PageTitle>
-<PageHeader Title="Attendance & shifts" Description="Record check-ins, review attendance, and inspect absence trends.">
-  <Actions>
-    <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockInAsync">Clock in</Button>
-    <Button Variant="secondary" IconName="check" Loading="_busy" OnClick="ClockOutAsync">Clock out</Button>
-  </Actions>
-</PageHeader>
+<PageHeader Title="Attendance & shifts" Description="Set company clock windows, create shifts, assign employees, and review attendance." />
 @if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
-<Panel Title="Record attendance">
+<Panel Title="Company attendance clock windows">
   <div class="erp-form">
     <FieldGrid>
-      <FormField Label="Employee" For="att-emp">
-        <select id="att-emp" class="erp-select" @bind="_employeeId"><option value="@Guid.Empty">Select employee...</option>@foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }</select>
-      </FormField>
-      <FormField Label="Latitude (optional)" For="att-lat"><input id="att-lat" class="erp-input" type="number" step="0.000001" @bind="_latitude" /></FormField>
-      <FormField Label="Longitude (optional)" For="att-lon"><input id="att-lon" class="erp-input" type="number" step="0.000001" @bind="_longitude" /></FormField>
+      <FormField Label="Company time zone" For="att-zone"><input id="att-zone" class="erp-input" @bind="_timeZoneId" placeholder="Africa/Nairobi" /></FormField>
+      <FormField Label="Clock in opens before shift (minutes)" For="att-in-before"><input id="att-in-before" class="erp-input" type="number" min="0" max="720" @bind="_clockInBefore" /></FormField>
+      <FormField Label="Clock in closes after shift starts (minutes)" For="att-in-after"><input id="att-in-after" class="erp-input" type="number" min="0" max="720" @bind="_clockInAfter" /></FormField>
+      <FormField Label="Clock out opens before shift ends (minutes)" For="att-out-before"><input id="att-out-before" class="erp-input" type="number" min="0" max="720" @bind="_clockOutBefore" /></FormField>
+      <FormField Label="Clock out closes after shift ends (minutes)" For="att-out-after"><input id="att-out-after" class="erp-input" type="number" min="0" max="720" @bind="_clockOutAfter" /></FormField>
     </FieldGrid>
-    <p class="text-muted">Mobile and external clock events can submit GPS coordinates and an event ID through the API.</p>
+    <Button Variant="primary" Loading="_busy" OnClick="SavePolicyAsync">Save company time policy</Button>
   </div>
+</Panel>
+<Panel Title="Create shift pattern">
+  <div class="erp-form"><FieldGrid>
+    <FormField Label="Shift name" For="shift-name"><input id="shift-name" class="erp-input" @bind="_shiftName" /></FormField>
+    <FormField Label="Starts at company time" For="shift-start"><input id="shift-start" class="erp-input" type="time" @bind="_shiftStart" /></FormField>
+    <FormField Label="Ends at company time" For="shift-end"><input id="shift-end" class="erp-input" type="time" @bind="_shiftEnd" /></FormField>
+    <FormField Label="Weekdays mask" For="shift-days"><input id="shift-days" class="erp-input" type="number" min="1" max="127" @bind="_weekdayMask" /></FormField>
+    <FormField Label="Break minutes" For="shift-break"><input id="shift-break" class="erp-input" type="number" min="0" @bind="_breakMinutes" /></FormField>
+  </FieldGrid><p class="text-muted">Weekday mask uses Monday=1, Tuesday=2, Wednesday=4, Thursday=8, Friday=16, Saturday=32, Sunday=64. Combine days by adding their values.</p>
+    <Button Variant="secondary" Loading="_busy" OnClick="CreateShiftAsync">Create shift</Button>
+  </div>
+</Panel>
+<Panel Title="Assign employee shift">
+  <div class="erp-form"><FieldGrid>
+    <FormField Label="Employee" For="assign-employee"><select id="assign-employee" class="erp-select" @bind="_assignmentEmployeeId"><option value="@Guid.Empty">Select employee...</option>@foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }</select></FormField>
+    <FormField Label="Shift pattern" For="assign-pattern"><select id="assign-pattern" class="erp-select" @bind="_assignmentPatternId"><option value="@Guid.Empty">Select shift...</option>@foreach (var p in _patterns.Where(p => p.IsActive)) { <option value="@p.Id">@p.Name (@p.StartTime.ToString("HH:mm")–@p.EndTime.ToString("HH:mm"))</option> }</select></FormField>
+    <FormField Label="Effective from" For="assign-from"><input id="assign-from" class="erp-input" type="date" @bind="_effectiveFrom" /></FormField>
+    <FormField Label="Effective to (optional)" For="assign-to"><input id="assign-to" class="erp-input" type="date" @bind="_effectiveTo" /></FormField>
+  </FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="AssignShiftAsync">Assign shift</Button></div>
+</Panel>
+<Panel NoPadding="true">
+  <DataTable TItem="ShiftAssignmentDto" Items="_assignments" Loading="_loading" EmptyTitle="No shift assignments" EmptyDescription="Assign shifts to employees so self-service can show the correct clock buttons.">
+    <ChildContent>
+      <DataColumn TItem="ShiftAssignmentDto" Title="Employee">@context.EmployeeName</DataColumn>
+      <DataColumn TItem="ShiftAssignmentDto" Title="Shift">@context.ShiftName</DataColumn>
+      <DataColumn TItem="ShiftAssignmentDto" Title="Hours">@context.StartTime.ToString("HH:mm") – @context.EndTime.ToString("HH:mm")</DataColumn>
+      <DataColumn TItem="ShiftAssignmentDto" Title="Effective">@context.EffectiveFrom.ToString("yyyy-MM-dd") → @(context.EffectiveTo?.ToString("yyyy-MM-dd") ?? "Open")</DataColumn>
+    </ChildContent>
+  </DataTable>
 </Panel>
 <Panel Title="Absence trend">
   @if (_trend is not null) { <p>Approved leave days: <strong>@_trend.LeaveDays</strong> · Attendance records: <strong>@_trend.AttendanceDays</strong> · Missing clock-outs: <strong>@_trend.MissingClockOuts</strong> · Mobile check-ins: <strong>@_trend.RemoteCheckIns</strong></p> }
@@ -44,13 +69,24 @@
   private AbsenceTrendDto? _trend;
   private bool _loading = true, _busy;
   private string? _error;
-  private Guid _employeeId;
-  private decimal? _latitude, _longitude;
+  private List<ShiftPatternDto> _patterns = [];
+  private List<ShiftAssignmentDto> _assignments = [];
+  private Guid _assignmentEmployeeId, _assignmentPatternId;
+  private string _timeZoneId = "Africa/Nairobi", _shiftName = "Day shift";
+  private int _clockInBefore = 60, _clockInAfter = 120, _clockOutBefore = 15, _clockOutAfter = 240, _weekdayMask = 31;
+  private decimal _breakMinutes = 60;
+  private TimeOnly _shiftStart = new(8, 0), _shiftEnd = new(17, 0);
+  private DateTime _effectiveFrom = DateTime.Today;
+  private DateTime? _effectiveTo;
   private readonly DateOnly _from = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
   private readonly DateOnly _to = DateOnly.FromDateTime(DateTime.UtcNow);
   protected override async Task OnInitializedAsync()
   {
     var e = await Sender.Send(new GetEmployeesQuery()); if (e.IsSuccess) _employees = e.Value.ToList();
+    var policy = await Sender.Send(new GetAttendancePolicyQuery());
+    if (policy.IsSuccess && policy.Value is { } p) { _timeZoneId = p.TimeZoneId; _clockInBefore = p.ClockInOpensMinutesBeforeShift; _clockInAfter = p.ClockInClosesMinutesAfterShiftStart; _clockOutBefore = p.ClockOutOpensMinutesBeforeShiftEnd; _clockOutAfter = p.ClockOutClosesMinutesAfterShiftEnd; }
+    var shifts = await Sender.Send(new GetShiftPatternsQuery()); if (shifts.IsSuccess) _patterns = shifts.Value.ToList();
+    var assignments = await Sender.Send(new GetShiftAssignmentsQuery()); if (assignments.IsSuccess) _assignments = assignments.Value.ToList();
     await LoadAsync();
   }
   private string EmployeeName(Guid id) => _employees.FirstOrDefault(x => x.Id == id)?.FullName ?? "Unknown employee";
@@ -61,20 +97,27 @@
     var t = await Sender.Send(new GetAbsenceTrendQuery(_from, _to)); if (t.IsSuccess) _trend = t.Value;
     _loading = false;
   }
-  private async Task ClockInAsync()
+  private async Task SavePolicyAsync()
   {
-    if (_employeeId == Guid.Empty) { _error = "Select an employee first."; return; }
     _busy = true; _error = null;
-    var r = await Sender.Send(new ClockInCommand(_employeeId, DateTimeOffset.UtcNow, _latitude is null ? AttendanceSource.Manual : AttendanceSource.Mobile, _latitude, _longitude));
-    if (r.IsSuccess) { Toasts.Success("Clock-in recorded"); await LoadAsync(); } else _error = r.Error.Message;
+    var r = await Sender.Send(new ConfigureAttendancePolicyCommand(_timeZoneId, _clockInBefore, _clockInAfter, _clockOutBefore, _clockOutAfter));
+    if (r.IsSuccess) Toasts.Success("Company clock policy saved"); else _error = r.Error.Message;
     _busy = false;
   }
-  private async Task ClockOutAsync()
+  private async Task CreateShiftAsync()
   {
-    if (_employeeId == Guid.Empty) { _error = "Select an employee first."; return; }
     _busy = true; _error = null;
-    var r = await Sender.Send(new ClockOutCommand(_employeeId, DateTimeOffset.UtcNow, _latitude, _longitude));
-    if (r.IsSuccess) { Toasts.Success("Clock-out recorded"); await LoadAsync(); } else _error = r.Error.Message;
+    var r = await Sender.Send(new CreateShiftPatternCommand(_shiftName, _shiftStart, _shiftEnd, _weekdayMask, _breakMinutes));
+    if (r.IsSuccess) { Toasts.Success("Shift pattern created"); var shifts = await Sender.Send(new GetShiftPatternsQuery()); if (shifts.IsSuccess) _patterns = shifts.Value.ToList(); }
+    else _error = r.Error.Message;
+    _busy = false;
+  }
+  private async Task AssignShiftAsync()
+  {
+    _busy = true; _error = null;
+    var r = await Sender.Send(new AssignShiftCommand(_assignmentEmployeeId, _assignmentPatternId, DateOnly.FromDateTime(_effectiveFrom), _effectiveTo.HasValue ? DateOnly.FromDateTime(_effectiveTo.Value) : null));
+    if (r.IsSuccess) { Toasts.Success("Shift assigned"); var assignments = await Sender.Send(new GetShiftAssignmentsQuery()); if (assignments.IsSuccess) _assignments = assignments.Value.ToList(); }
+    else _error = r.Error.Message;
     _busy = false;
   }
 }

@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @inject ISender Sender
 @inject ToastService Toasts
+@inject ICurrentUser CurrentUser
 
 <PageTitle>Employee record — Ledger ERP</PageTitle>
 @if (_profile is null)
@@ -38,6 +39,16 @@ else
       <FormField Label="Address" For="profile-address"><input id="profile-address" class="erp-input" @bind="_address" /></FormField>
     </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="SavePersonalAsync">Save personal details</Button></div>
   </Panel>
+  @if (CurrentUser.HasPermission(HrPermissions.EmployeeEmploymentWrite))
+  {
+  <Panel Title="Employee sign-in link">
+    <div class="erp-form"><FieldGrid>
+      <FormField Label="Identity user ID" For="profile-user-id"><input id="profile-user-id" class="erp-input" @bind="_identityUserId" /></FormField>
+    </FieldGrid>
+    <p class="text-muted">Link the employee to their Identity user ID to enable self-service attendance. One sign-in account can be linked to only one employee in this tenant.</p>
+    <Button Variant="secondary" Loading="_busy" OnClick="LinkIdentityAsync">Save sign-in link</Button></div>
+  </Panel>
+  }
   <Panel Title="Employment and transfer history" NoPadding="true">
     @if (_profile.EmploymentHistory.Count == 0) { <EmptyState Title="No employment history" Description="A baseline entry is created when the migration runs or an employee is onboarded." /> }
     else { <div class="hr-list">@foreach (var item in _profile.EmploymentHistory) { <div class="hr-row"><strong>@item.ChangeType</strong><span>@item.EffectiveDate.ToString("yyyy-MM-dd")</span><span>@NameOf(item.OrganizationUnitId, _units)</span><span>@NameOf(item.PositionId, _positions)</span><span>@item.Reason</span></div> }</div> }
@@ -95,7 +106,7 @@ else
 @code {
   [Parameter] public Guid EmployeeId { get; set; }
   private EmployeeProfileDto? _profile; private OrganizationStructureDto? _orgStructure; private bool _busy; private string? _error;
-  private string _name = "", _email = "", _phone = "", _gender = "", _address = "", _selectedOrg = "", _selectedUnit = "", _selectedPosition = "", _employmentType = "FullTime", _changeType = "Transferred", _reason = "";
+  private string _name = "", _email = "", _phone = "", _gender = "", _address = "", _identityUserId = "", _selectedOrg = "", _selectedUnit = "", _selectedPosition = "", _employmentType = "FullTime", _changeType = "Transferred", _reason = "";
   private DateTime _effectiveDate = DateTime.Today, _salaryDate = DateTime.Today, _terminationDate = DateTime.Today, _qualDate = DateTime.Today, _qualExpiry = DateTime.Today, _expStart = DateTime.Today, _contractStart = DateTime.Today, _disciplineDate = DateTime.Today;
   private DateTime? _expEnd, _contractEnd, _docExpiry, _disciplineReview;
   private DateTime? _dateOfBirth;
@@ -108,6 +119,7 @@ else
     _error = null; var result = await Sender.Send(new GetEmployeeProfileQuery(EmployeeId));
     if (!result.IsSuccess) { _error = result.Error.Message; _profile = null; return; }
     _profile = result.Value; _name = _profile.Employee.FullName; _email = _profile.Employee.Email; _phone = _profile.Employee.Phone;
+    _identityUserId = _profile.Employee.IdentityUserId ?? "";
     _gender = _profile.Employee.Gender; _address = _profile.Employee.Address; _dateOfBirth = _profile.Employee.DateOfBirth?.ToDateTime(TimeOnly.MinValue);
     var structure = await Sender.Send(new GetOrganizationStructureQuery()); if (structure.IsSuccess) { _orgStructure = structure.Value;
       _orgs = _orgStructure.Organizations.ToDictionary(x => x.Id, x => $"{x.Code} — {x.Name}");
@@ -117,6 +129,7 @@ else
   private static string NameOf(Guid? id, Dictionary<Guid, string> names) => id.HasValue && names.TryGetValue(id.Value, out var name) ? name : "Not assigned";
   private async Task RunAsync(Func<Task<Result>> action, string success) { _busy = true; _error = null; var result = await action(); if (result.IsSuccess) { Toasts.Success(success, _profile?.Employee.EmpCode ?? ""); await LoadAsync(); } else _error = result.Error.Message; _busy = false; }
   private Task SavePersonalAsync() => RunAsync(() => Sender.Send(new UpdateEmployeePersonalDetailsCommand(EmployeeId, _name, _email, _phone, _dateOfBirth.HasValue ? DateOnly.FromDateTime(_dateOfBirth.Value) : null, _gender, _address)), "Employee details saved");
+  private Task LinkIdentityAsync() => RunAsync(() => Sender.Send(new LinkEmployeeIdentityCommand(EmployeeId, _identityUserId)), "Employee sign-in linked");
   private Task ChangeAssignmentAsync() { if (!Guid.TryParse(_selectedOrg, out var org) || !Guid.TryParse(_selectedUnit, out var unit) || !Guid.TryParse(_selectedPosition, out var position)) { _error = "Choose an organization, unit, and position."; return Task.CompletedTask; } return RunAsync(() => Sender.Send(new ChangeEmployeeAssignmentCommand(EmployeeId, org, unit, position, Enum.Parse<EmploymentType>(_employmentType), Enum.Parse<EmploymentChangeType>(_changeType), DateOnly.FromDateTime(_effectiveDate), _reason)), "Assignment history updated"); }
   private Task ChangeSalaryAsync() => RunAsync(() => Sender.Send(new ChangeEmployeeCompensationCommand(EmployeeId, _newSalary, Currency, DateOnly.FromDateTime(_salaryDate), _salaryReason)), "Compensation history updated");
   private Task AddQualificationAsync() => RunAsync(() => Sender.Send(new AddQualificationCommand(EmployeeId, _qualType, _qualInstitution, _qualAward, DateOnly.FromDateTime(_qualDate), DateOnly.FromDateTime(_qualExpiry), _qualRef)), "Qualification added");

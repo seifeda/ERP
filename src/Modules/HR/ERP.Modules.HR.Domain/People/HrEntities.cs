@@ -191,6 +191,7 @@ public sealed class Employee : AggregateRoot, IAuditable
     public string EmpCode { get; private set; } = string.Empty;
     public string FullName { get; private set; } = string.Empty;
     public string Email { get; private set; } = string.Empty;
+    public string? IdentityUserId { get; private set; }
     public Guid? DepartmentId { get; private set; }
     public Guid? OrganizationId { get; private set; }
     public Guid? OrganizationUnitId { get; private set; }
@@ -260,6 +261,14 @@ public sealed class Employee : AggregateRoot, IAuditable
             return Error.Validation("hr.employee.profile_invalid", "Provide a name, email, and a date of birth before the hire date.");
         FullName = fullName.Trim(); Email = email.Trim().ToLowerInvariant(); Phone = phone.Trim();
         DateOfBirth = dateOfBirth; Gender = gender.Trim(); Address = address.Trim();
+        return Result.Success();
+    }
+
+    public Result LinkIdentityUser(string? identityUserId)
+    {
+        if (string.IsNullOrWhiteSpace(identityUserId) || identityUserId.Length > 200)
+            return Error.Validation("hr.employee.identity_link_invalid", "A valid identity user ID is required.");
+        IdentityUserId = identityUserId.Trim();
         return Result.Success();
     }
 

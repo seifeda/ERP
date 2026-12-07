@@ -24,6 +24,7 @@ public interface IHrDbContext
     DbSet<LeaveRequest> LeaveRequests { get; }
     DbSet<LeaveBalance> LeaveBalances { get; }
     DbSet<AttendanceRecord> AttendanceRecords { get; }
+    DbSet<AttendancePolicy> AttendancePolicies { get; }
     DbSet<ShiftPattern> ShiftPatterns { get; }
     DbSet<ShiftAssignment> ShiftAssignments { get; }
     DbSet<ShiftSwapRequest> ShiftSwapRequests { get; }

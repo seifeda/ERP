@@ -30,7 +30,8 @@ public sealed class HrModule : IModule
             new("Employees", "/hr/employees", HrPermissions.EmployeeSensitiveRead),
             new("Organization structure", "/hr/organization", HrPermissions.OrganizationRead),
             new("Leave requests", "/hr/leaves", HrPermissions.EmployeesRead),
-            new("Attendance & shifts", "/hr/attendance", HrPermissions.AttendanceRead),
+            new("Attendance & shifts", "/hr/attendance", HrPermissions.AttendancePolicyWrite),
+            new("My attendance", "/self-service/attendance", HrPermissions.AttendanceSelf),
             new("Recruitment", "/hr/recruitment", HrPermissions.RecruitmentRead),
             new("Payroll runs", "/hr/payroll", HrPermissions.PayrollRun)
         ]);
@@ -52,6 +53,13 @@ public sealed class HrModule : IModule
         services.AddScoped<IRequestHandler<ClockInCommand, Result<AttendanceDto>>, ClockInHandler>();
         services.AddScoped<IRequestHandler<ClockOutCommand, Result<AttendanceDto>>, ClockOutHandler>();
         services.AddScoped<IRequestHandler<GetAttendanceQuery, Result<IReadOnlyList<AttendanceDto>>>, GetAttendanceHandler>();
+        services.AddScoped<IRequestHandler<ConfigureAttendancePolicyCommand, Result<AttendancePolicyDto>>, ConfigureAttendancePolicyHandler>();
+        services.AddScoped<IRequestHandler<GetAttendancePolicyQuery, Result<AttendancePolicyDto?>>, GetAttendancePolicyHandler>();
+        services.AddScoped<IRequestHandler<GetShiftPatternsQuery, Result<IReadOnlyList<ShiftPatternDto>>>, GetShiftPatternsHandler>();
+        services.AddScoped<IRequestHandler<GetShiftAssignmentsQuery, Result<IReadOnlyList<ShiftAssignmentDto>>>, GetShiftAssignmentsHandler>();
+        services.AddScoped<IRequestHandler<GetMyAttendanceStatusQuery, Result<MyAttendanceStatusDto>>, GetMyAttendanceStatusHandler>();
+        services.AddScoped<IRequestHandler<ClockInForMeCommand, Result<AttendanceDto>>, ClockInForMeHandler>();
+        services.AddScoped<IRequestHandler<ClockOutForMeCommand, Result<AttendanceDto>>, ClockOutForMeHandler>();
         services.AddScoped<IRequestHandler<ConfigureLeaveBalanceCommand, Result<LeaveBalanceDto>>, ConfigureLeaveBalanceHandler>();
         services.AddScoped<IRequestHandler<GetLeaveBalancesQuery, Result<IReadOnlyList<LeaveBalanceDto>>>, GetLeaveBalancesHandler>();
         services.AddScoped<IRequestHandler<CreateShiftPatternCommand, Result<Guid>>, CreateShiftPatternHandler>();
@@ -94,6 +102,7 @@ public sealed class HrModule : IModule
         services.AddScoped<IRequestHandler<ChangeEmployeeAssignmentCommand, Result>, ChangeEmployeeAssignmentHandler>();
         services.AddScoped<IRequestHandler<ChangeEmployeeCompensationCommand, Result>, ChangeEmployeeCompensationHandler>();
         services.AddScoped<IRequestHandler<TerminateEmployeeCommand, Result>, TerminateEmployeeHandler>();
+        services.AddScoped<IRequestHandler<LinkEmployeeIdentityCommand, Result>, LinkEmployeeIdentityHandler>();
         services.AddScoped<IRequestHandler<AddQualificationCommand, Result>, AddQualificationHandler>();
         services.AddScoped<IRequestHandler<AddWorkExperienceCommand, Result>, AddWorkExperienceHandler>();
         services.AddScoped<IRequestHandler<AddEmergencyContactCommand, Result>, AddEmergencyContactHandler>();

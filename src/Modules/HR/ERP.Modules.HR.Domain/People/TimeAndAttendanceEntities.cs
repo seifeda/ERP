@@ -8,6 +8,43 @@ public enum OvertimeStatus { Pending = 0, Approved = 1, Rejected = 2 }
 public enum ShiftSwapStatus { Pending = 0, Approved = 1, Rejected = 2 }
 public enum WorkArrangementType { Remote = 1, Hybrid = 2, Compressed = 3, FlexibleHours = 4 }
 
+public sealed class AttendancePolicy : AggregateRoot, IAuditable
+{
+    private AttendancePolicy() { }
+    public string TimeZoneId { get; private set; } = "Africa/Nairobi";
+    public int ClockInOpensMinutesBeforeShift { get; private set; }
+    public int ClockInClosesMinutesAfterShiftStart { get; private set; }
+    public int ClockOutOpensMinutesBeforeShiftEnd { get; private set; }
+    public int ClockOutClosesMinutesAfterShiftEnd { get; private set; }
+    public static Result<AttendancePolicy> Configure(Guid tenantId, string timeZoneId, int clockInBefore, int clockInAfter, int clockOutBefore, int clockOutAfter)
+    {
+        var validation = ValidateSettings(timeZoneId, clockInBefore, clockInAfter, clockOutBefore, clockOutAfter);
+        if (validation.IsFailure) return validation.Error;
+        var item = new AttendancePolicy { TimeZoneId = timeZoneId.Trim(), ClockInOpensMinutesBeforeShift = clockInBefore,
+            ClockInClosesMinutesAfterShiftStart = clockInAfter, ClockOutOpensMinutesBeforeShiftEnd = clockOutBefore,
+            ClockOutClosesMinutesAfterShiftEnd = clockOutAfter };
+        item.AssignTenant(tenantId); return item;
+    }
+    public Result ChangeSettings(string timeZoneId, int clockInBefore, int clockInAfter, int clockOutBefore, int clockOutAfter)
+    {
+        var validation = ValidateSettings(timeZoneId, clockInBefore, clockInAfter, clockOutBefore, clockOutAfter);
+        if (validation.IsFailure) return validation;
+        TimeZoneId = timeZoneId.Trim(); ClockInOpensMinutesBeforeShift = clockInBefore; ClockInClosesMinutesAfterShiftStart = clockInAfter;
+        ClockOutOpensMinutesBeforeShiftEnd = clockOutBefore; ClockOutClosesMinutesAfterShiftEnd = clockOutAfter;
+        return Result.Success();
+    }
+    private static Result ValidateSettings(string timeZoneId, int clockInBefore, int clockInAfter, int clockOutBefore, int clockOutAfter)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId) || timeZoneId.Length > 80 || clockInBefore is < 0 or > 720 ||
+            clockInAfter is < 0 or > 720 || clockOutBefore is < 0 or > 720 || clockOutAfter is < 0 or > 720)
+            return Error.Validation("hr.attendance_policy.invalid", "Choose a time zone and clock windows between zero and 720 minutes.");
+        try { _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId); }
+        catch (TimeZoneNotFoundException) { return Error.Validation("hr.attendance_policy.time_zone", "The selected company time zone is not installed on this server."); }
+        catch (InvalidTimeZoneException) { return Error.Validation("hr.attendance_policy.time_zone", "The selected company time zone is invalid."); }
+        return Result.Success();
+    }
+}
+
 public sealed class LeaveBalance : AggregateRoot, IAuditable
 {
     private LeaveBalance() { }

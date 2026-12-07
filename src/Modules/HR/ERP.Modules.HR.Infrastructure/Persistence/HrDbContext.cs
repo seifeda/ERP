@@ -32,6 +32,7 @@ public sealed class HrDbContext(
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
     public DbSet<LeaveBalance> LeaveBalances => Set<LeaveBalance>();
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+    public DbSet<AttendancePolicy> AttendancePolicies => Set<AttendancePolicy>();
     public DbSet<ShiftPattern> ShiftPatterns => Set<ShiftPattern>();
     public DbSet<ShiftAssignment> ShiftAssignments => Set<ShiftAssignment>();
     public DbSet<ShiftSwapRequest> ShiftSwapRequests => Set<ShiftSwapRequest>();
@@ -109,6 +110,7 @@ public sealed class HrDbContext(
             b.Property(x => x.EmpCode).HasMaxLength(32).IsRequired();
             b.Property(x => x.FullName).HasMaxLength(200).IsRequired();
             b.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            b.Property(x => x.IdentityUserId).HasMaxLength(200);
             b.Property(x => x.BaseMonthlySalary).HasPrecision(19, 4);
             b.Property(x => x.Phone).HasMaxLength(40).IsRequired();
             b.Property(x => x.Gender).HasMaxLength(40).IsRequired();
@@ -116,6 +118,7 @@ public sealed class HrDbContext(
             b.Property(x => x.TerminationReason).HasMaxLength(500).IsRequired();
             b.Property(x => x.EmploymentType).HasConversion<string>().HasMaxLength(24);
             b.HasIndex(x => new { x.TenantId, x.EmpCode }).IsUnique();
+            b.HasIndex(x => new { x.TenantId, x.IdentityUserId }).IsUnique().HasFilter("identity_user_id IS NOT NULL");
             b.HasIndex(x => new { x.TenantId, x.PositionId });
         });
 
@@ -197,6 +200,11 @@ public sealed class HrDbContext(
             b.Property(x => x.Source).HasConversion<string>().HasMaxLength(16); b.Property(x => x.ExternalEventId).HasMaxLength(160);
             b.Ignore(x => x.WorkedHours); b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.WorkDate }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.ExternalEventId }).IsUnique().HasFilter("external_event_id IS NOT NULL");
+        });
+        modelBuilder.Entity<AttendancePolicy>(b =>
+        {
+            b.ToTable("attendance_policies"); b.HasKey(x => x.Id); b.Property(x => x.TimeZoneId).HasMaxLength(80).IsRequired();
+            b.HasIndex(x => x.TenantId).IsUnique();
         });
         modelBuilder.Entity<ShiftPattern>(b =>
         {
