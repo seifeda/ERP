@@ -1,0 +1,80 @@
+@page "/hr/attendance"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Attendance & Shifts — Ledger ERP</PageTitle>
+<PageHeader Title="Attendance & shifts" Description="Record check-ins, review attendance, and inspect absence trends.">
+  <Actions>
+    <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockInAsync">Clock in</Button>
+    <Button Variant="secondary" IconName="check" Loading="_busy" OnClick="ClockOutAsync">Clock out</Button>
+  </Actions>
+</PageHeader>
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+<Panel Title="Record attendance">
+  <div class="erp-form">
+    <FieldGrid>
+      <FormField Label="Employee" For="att-emp">
+        <select id="att-emp" class="erp-select" @bind="_employeeId"><option value="@Guid.Empty">Select employee...</option>@foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }</select>
+      </FormField>
+      <FormField Label="Latitude (optional)" For="att-lat"><input id="att-lat" class="erp-input" type="number" step="0.000001" @bind="_latitude" /></FormField>
+      <FormField Label="Longitude (optional)" For="att-lon"><input id="att-lon" class="erp-input" type="number" step="0.000001" @bind="_longitude" /></FormField>
+    </FieldGrid>
+    <p class="text-muted">Mobile and external clock events can submit GPS coordinates and an event ID through the API.</p>
+  </div>
+</Panel>
+<Panel Title="Absence trend">
+  @if (_trend is not null) { <p>Approved leave days: <strong>@_trend.LeaveDays</strong> · Attendance records: <strong>@_trend.AttendanceDays</strong> · Missing clock-outs: <strong>@_trend.MissingClockOuts</strong> · Mobile check-ins: <strong>@_trend.RemoteCheckIns</strong></p> }
+</Panel>
+<Panel NoPadding="true">
+  <DataTable TItem="AttendanceDto" Items="_attendance" Loading="_loading" EmptyTitle="No attendance records" EmptyDescription="Attendance records for the current month will appear here.">
+    <ChildContent>
+      <DataColumn TItem="AttendanceDto" Title="Employee">@EmployeeName(context.EmployeeId)</DataColumn>
+      <DataColumn TItem="AttendanceDto" Title="Date"><span class="tabular-nums">@context.WorkDate.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="AttendanceDto" Title="Clock in"><span class="tabular-nums">@context.ClockInAt.ToLocalTime().ToString("HH:mm")</span></DataColumn>
+      <DataColumn TItem="AttendanceDto" Title="Clock out"><span class="tabular-nums">@(context.ClockOutAt?.ToLocalTime().ToString("HH:mm") ?? "—")</span></DataColumn>
+      <DataColumn TItem="AttendanceDto" Title="Source">@context.Source</DataColumn>
+      <DataColumn TItem="AttendanceDto" Title="GPS">@(context.ClockInLatitude is null ? "—" : $"{context.ClockInLatitude:F4}, {context.ClockInLongitude:F4}")</DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+@code {
+  private List<EmployeeDto> _employees = [];
+  private List<AttendanceDto>? _attendance;
+  private AbsenceTrendDto? _trend;
+  private bool _loading = true, _busy;
+  private string? _error;
+  private Guid _employeeId;
+  private decimal? _latitude, _longitude;
+  private readonly DateOnly _from = new(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+  private readonly DateOnly _to = DateOnly.FromDateTime(DateTime.UtcNow);
+  protected override async Task OnInitializedAsync()
+  {
+    var e = await Sender.Send(new GetEmployeesQuery()); if (e.IsSuccess) _employees = e.Value.ToList();
+    await LoadAsync();
+  }
+  private string EmployeeName(Guid id) => _employees.FirstOrDefault(x => x.Id == id)?.FullName ?? "Unknown employee";
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var a = await Sender.Send(new GetAttendanceQuery(_from, _to)); if (a.IsSuccess) _attendance = a.Value.ToList(); else _error = a.Error.Message;
+    var t = await Sender.Send(new GetAbsenceTrendQuery(_from, _to)); if (t.IsSuccess) _trend = t.Value;
+    _loading = false;
+  }
+  private async Task ClockInAsync()
+  {
+    if (_employeeId == Guid.Empty) { _error = "Select an employee first."; return; }
+    _busy = true; _error = null;
+    var r = await Sender.Send(new ClockInCommand(_employeeId, DateTimeOffset.UtcNow, _latitude is null ? AttendanceSource.Manual : AttendanceSource.Mobile, _latitude, _longitude));
+    if (r.IsSuccess) { Toasts.Success("Clock-in recorded"); await LoadAsync(); } else _error = r.Error.Message;
+    _busy = false;
+  }
+  private async Task ClockOutAsync()
+  {
+    if (_employeeId == Guid.Empty) { _error = "Select an employee first."; return; }
+    _busy = true; _error = null;
+    var r = await Sender.Send(new ClockOutCommand(_employeeId, DateTimeOffset.UtcNow, _latitude, _longitude));
+    if (r.IsSuccess) { Toasts.Success("Clock-out recorded"); await LoadAsync(); } else _error = r.Error.Message;
+    _busy = false;
+  }
+}

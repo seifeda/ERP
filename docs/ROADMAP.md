@@ -103,3 +103,6 @@ Helm chart + ArgoCD, HPA, ExternalSecrets, Grafana dashboards + alert rules, loa
 | 4 People & Services (HR & Payroll, Projects, Support, Assets) | Implemented |
 | 5 Governance, Analytics & AI (Compliance, Analytics, Platform, Banking ACL) | Implemented |
 | 6 Production Hardening (Helm, ArgoCD, HPA, Prometheus/Grafana, Runbooks) | Implemented |
+
+### HR module delivery status
+The existing HR work was a basic employee/leave/payroll slice. The HRM request is being delivered in the smaller business phases in `docs/modules/hr.md`. Phase 1 adds the tenant-scoped organization master, effective-dated organization tree/history, grades, positions, APIs, chart UI, organization-directory contract, and migration. Phase 2 adds employee profiles, assignment/compensation history, profile records, termination/transfer flows, permissions, events, UI, and migration. Maker-checker approvals, binary document storage, as-of org-chart queries, and full PostgreSQL handler/integration coverage remain follow-up work.

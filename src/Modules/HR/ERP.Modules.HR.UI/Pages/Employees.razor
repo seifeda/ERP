@@ -1,4 +1,5 @@
 @page "/hr/employees"
+@attribute [Authorize(Policy = "perm:hr.employees.sensitive.read")]
 @rendermode InteractiveServer
 @inject ISender Sender
 @inject ToastService Toasts
@@ -36,8 +37,8 @@
 <Panel NoPadding="true">
   <DataTable TItem="EmployeeDto" Items="_employees" Loading="_loading" EmptyTitle="No employees onboarded" EmptyDescription="Onboard your first employee to enable leave requests and payroll runs.">
     <ChildContent>
-      <DataColumn TItem="EmployeeDto" Title="Code"><span class="mono">@context.EmpCode</span></DataColumn>
-      <DataColumn TItem="EmployeeDto" Title="Full name">@context.FullName</DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Code"><a class="mono" href="/hr/employees/@context.Id">@context.EmpCode</a></DataColumn>
+      <DataColumn TItem="EmployeeDto" Title="Full name"><a href="/hr/employees/@context.Id">@context.FullName</a></DataColumn>
       <DataColumn TItem="EmployeeDto" Title="Email"><span class="mono">@context.Email</span></DataColumn>
       <DataColumn TItem="EmployeeDto" Title="Monthly salary" Numeric="true"><Amount Value="@context.BaseMonthlySalary" Currency="USD" /></DataColumn>
       <DataColumn TItem="EmployeeDto" Title="Hire date"><span class="tabular-nums">@context.HireDate.ToString("yyyy-MM-dd")</span></DataColumn>

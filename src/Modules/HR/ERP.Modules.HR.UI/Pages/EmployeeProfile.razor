@@ -1,0 +1,135 @@
+@page "/hr/employees/{EmployeeId:guid}"
+@attribute [Authorize(Policy = "perm:hr.employees.sensitive.read")]
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Employee record — Ledger ERP</PageTitle>
+@if (_profile is null)
+{
+  <PageHeader Title="Employee record" Description="Loading the employee's HR record." />
+  @if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+}
+else
+{
+  <PageHeader Title="@_profile.Employee.FullName" Description="Employee record, current assignment, and audited employment history.">
+    <Actions><a class="erp-btn erp-btn--secondary erp-btn--md" href="/hr/employees">Employee directory</a></Actions>
+  </PageHeader>
+  @if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+  <Panel Title="Employment summary">
+    <FieldGrid>
+      <FormField Label="Employee code"><span class="mono">@_profile.Employee.EmpCode</span></FormField>
+      <FormField Label="Status"><StatusBadge Tone="@(_profile.Employee.Status == EmployeeStatus.Active ? "success" : "warning")" Label="@_profile.Employee.Status.ToString()" /></FormField>
+      <FormField Label="Hire date">@_profile.Employee.HireDate.ToString("yyyy-MM-dd")</FormField>
+      <FormField Label="Employment type">@_profile.Employee.EmploymentType</FormField>
+      <FormField Label="Organization">@NameOf(_profile.Employee.OrganizationId, _orgs)</FormField>
+      <FormField Label="Organization unit">@NameOf(_profile.Employee.OrganizationUnitId, _units)</FormField>
+      <FormField Label="Position">@NameOf(_profile.Employee.PositionId, _positions)</FormField>
+      <FormField Label="Monthly salary"><Amount Value="@_profile.Employee.BaseMonthlySalary" Currency="@Currency" /></FormField>
+    </FieldGrid>
+  </Panel>
+  <Panel Title="Personal and contact information">
+    <div class="erp-form"><FieldGrid>
+      <FormField Label="Full name" For="profile-name"><input id="profile-name" class="erp-input" @bind="_name" /></FormField>
+      <FormField Label="Email" For="profile-email"><input id="profile-email" type="email" class="erp-input" @bind="_email" /></FormField>
+      <FormField Label="Phone" For="profile-phone"><input id="profile-phone" class="erp-input" @bind="_phone" /></FormField>
+      <FormField Label="Date of birth" For="profile-dob"><input id="profile-dob" type="date" class="erp-input" @bind="_dateOfBirth" /></FormField>
+      <FormField Label="Gender" For="profile-gender"><input id="profile-gender" class="erp-input" @bind="_gender" /></FormField>
+      <FormField Label="Address" For="profile-address"><input id="profile-address" class="erp-input" @bind="_address" /></FormField>
+    </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="SavePersonalAsync">Save personal details</Button></div>
+  </Panel>
+  <Panel Title="Employment and transfer history" NoPadding="true">
+    @if (_profile.EmploymentHistory.Count == 0) { <EmptyState Title="No employment history" Description="A baseline entry is created when the migration runs or an employee is onboarded." /> }
+    else { <div class="hr-list">@foreach (var item in _profile.EmploymentHistory) { <div class="hr-row"><strong>@item.ChangeType</strong><span>@item.EffectiveDate.ToString("yyyy-MM-dd")</span><span>@NameOf(item.OrganizationUnitId, _units)</span><span>@NameOf(item.PositionId, _positions)</span><span>@item.Reason</span></div> }</div> }
+    @if (_orgStructure is not null)
+    {
+      <div class="erp-form hr-form"><FormSection Title="Transfer or promote">
+        <FieldGrid>
+          <FormField Label="Organization" For="assign-org"><select id="assign-org" class="erp-input" @bind="_selectedOrg"><option value="">Choose organization</option>@foreach (var org in _orgStructure.Organizations) { <option value="@org.Id">@org.Code — @org.Name</option> }</select></FormField>
+          <FormField Label="Unit" For="assign-unit"><select id="assign-unit" class="erp-input" @bind="_selectedUnit"><option value="">Choose unit</option>@foreach (var unit in _orgStructure.Units.Where(x => x.OrganizationId.ToString() == _selectedOrg)) { <option value="@unit.Id">@unit.Code — @unit.Name</option> }</select></FormField>
+          <FormField Label="Position" For="assign-position"><select id="assign-position" class="erp-input" @bind="_selectedPosition"><option value="">Choose position</option>@foreach (var position in _orgStructure.Positions.Where(x => x.OrganizationId.ToString() == _selectedOrg && x.OrganizationUnitId.ToString() == _selectedUnit)) { <option value="@position.Id">@position.Code — @position.Title (@(position.ApprovedHeadcount-position.OccupiedHeadcount) open)</option> }</select></FormField>
+          <FormField Label="Employment type" For="assign-type"><select id="assign-type" class="erp-input" @bind="_employmentType"><option value="FullTime">Full time</option><option value="PartTime">Part time</option><option value="FixedTerm">Fixed term</option><option value="Casual">Casual</option><option value="Consultant">Consultant</option></select></FormField>
+          <FormField Label="Change type" For="assign-change"><select id="assign-change" class="erp-input" @bind="_changeType"><option value="Transferred">Transfer</option><option value="Promoted">Promotion</option><option value="PositionChanged">Position change</option></select></FormField>
+          <FormField Label="Effective date" For="assign-date"><input id="assign-date" type="date" class="erp-input" @bind="_effectiveDate" /></FormField>
+          <FormField Label="Reason" For="assign-reason"><input id="assign-reason" class="erp-input" @bind="_reason" /></FormField>
+        </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="ChangeAssignmentAsync">Record assignment</Button>
+      </FormSection></div>
+    }
+  </Panel>
+  <Panel Title="Compensation history" NoPadding="true">
+    @if (_profile.CompensationHistory.Count == 0) { <EmptyState Title="No salary history" Description="Record an effective-dated compensation change to begin the history." /> }
+    else { <div class="hr-list">@foreach (var item in _profile.CompensationHistory) { <div class="hr-row"><strong>@item.EffectiveDate.ToString("yyyy-MM-dd")</strong><span>@item.MonthlySalary.ToString("N2") @item.CurrencyCode</span><span>@item.Reason</span></div> }</div> }
+    <div class="erp-form hr-form"><FieldGrid><FormField Label="New monthly salary" For="salary-new"><input id="salary-new" type="number" min="0" step="0.01" class="erp-input" @bind="_newSalary" /></FormField><FormField Label="Effective date" For="salary-date"><input id="salary-date" type="date" class="erp-input" @bind="_salaryDate" /></FormField><FormField Label="Reason" For="salary-reason"><input id="salary-reason" class="erp-input" @bind="_salaryReason" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="ChangeSalaryAsync">Record salary change</Button></div>
+  </Panel>
+  <Panel Title="Qualifications and certifications" NoPadding="true">
+    @foreach (var item in _profile.Qualifications) { <div class="hr-row"><strong>@item.Award</strong><span>@item.QualificationType</span><span>@item.Institution</span><span>Awarded @item.DateAwarded?.ToString("yyyy-MM-dd")</span><span>@(item.ExpiresOn.HasValue ? $"Expires {item.ExpiresOn:yyyy-MM-dd}" : "No expiry")</span></div> }
+    <div class="erp-form hr-form"><FieldGrid><FormField Label="Type" For="qual-type"><input id="qual-type" class="erp-input" @bind="_qualType" /></FormField><FormField Label="Institution" For="qual-institution"><input id="qual-institution" class="erp-input" @bind="_qualInstitution" /></FormField><FormField Label="Award" For="qual-award"><input id="qual-award" class="erp-input" @bind="_qualAward" /></FormField><FormField Label="Reference" For="qual-ref"><input id="qual-ref" class="erp-input" @bind="_qualRef" /></FormField><FormField Label="Award date" For="qual-date"><input id="qual-date" type="date" class="erp-input" @bind="_qualDate" /></FormField><FormField Label="Expires" For="qual-expiry"><input id="qual-expiry" type="date" class="erp-input" @bind="_qualExpiry" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="AddQualificationAsync">Add qualification</Button></div>
+  </Panel>
+  <Panel Title="Internal and external work experience" NoPadding="true">
+    @foreach (var item in _profile.WorkExperience) { <div class="hr-row"><strong>@item.JobTitle</strong><span>@item.Employer</span><span>@item.StartDate.ToString("yyyy-MM-dd") — @item.EndDate?.ToString("yyyy-MM-dd")</span><span>@item.Description</span></div> }
+    <div class="erp-form hr-form"><FieldGrid><FormField Label="Employer" For="exp-employer"><input id="exp-employer" class="erp-input" @bind="_employer" /></FormField><FormField Label="Job title" For="exp-title"><input id="exp-title" class="erp-input" @bind="_jobTitle" /></FormField><FormField Label="Start" For="exp-start"><input id="exp-start" type="date" class="erp-input" @bind="_expStart" /></FormField><FormField Label="End" For="exp-end"><input id="exp-end" type="date" class="erp-input" @bind="_expEnd" /></FormField><FormField Label="Description" For="exp-description"><input id="exp-description" class="erp-input" @bind="_expDescription" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="AddExperienceAsync">Add experience</Button></div>
+  </Panel>
+  <Panel Title="Emergency contacts" NoPadding="true">
+    @foreach (var item in _profile.EmergencyContacts) { <div class="hr-row"><strong>@item.Name</strong><span>@item.Relationship</span><span>@item.Phone</span><span>@item.Email</span></div> }
+    <div class="erp-form hr-form"><FieldGrid><FormField Label="Name" For="contact-name"><input id="contact-name" class="erp-input" @bind="_contactName" /></FormField><FormField Label="Relationship" For="contact-relation"><input id="contact-relation" class="erp-input" @bind="_contactRelation" /></FormField><FormField Label="Phone" For="contact-phone"><input id="contact-phone" class="erp-input" @bind="_contactPhone" /></FormField><FormField Label="Email" For="contact-email"><input id="contact-email" type="email" class="erp-input" @bind="_contactEmail" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="AddContactAsync">Add emergency contact</Button></div>
+  </Panel>
+  <Panel Title="Contracts and documents" NoPadding="true">
+    @foreach (var item in _profile.Contracts) { <div class="hr-row"><strong>@item.ContractNumber</strong><span>@item.ContractType</span><span>@item.StartDate.ToString("yyyy-MM-dd") — @item.EndDate?.ToString("yyyy-MM-dd")</span></div> }
+    @foreach (var item in _profile.Documents) { <div class="hr-row"><strong>@item.FileName</strong><span>@item.DocumentType</span><span>@(item.ExpiresOn.HasValue ? $"Expires {item.ExpiresOn:yyyy-MM-dd}" : "No expiry")</span></div> }
+    <div class="erp-form hr-form"><FormSection Title="Add contract metadata"><FieldGrid><FormField Label="Contract number" For="contract-number"><input id="contract-number" class="erp-input" @bind="_contractNumber" /></FormField><FormField Label="Type" For="contract-type"><input id="contract-type" class="erp-input" @bind="_contractType" /></FormField><FormField Label="Start" For="contract-start"><input id="contract-start" type="date" class="erp-input" @bind="_contractStart" /></FormField><FormField Label="End" For="contract-end"><input id="contract-end" type="date" class="erp-input" @bind="_contractEnd" /></FormField><FormField Label="Document storage key" For="contract-doc"><input id="contract-doc" class="erp-input" @bind="_contractKey" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="AddContractAsync">Add contract</Button></FormSection>
+      <FormSection Title="Register document metadata"><FieldGrid><FormField Label="Document type" For="doc-type"><input id="doc-type" class="erp-input" @bind="_docType" /></FormField><FormField Label="File name" For="doc-file"><input id="doc-file" class="erp-input" @bind="_docFile" /></FormField><FormField Label="Storage key" For="doc-key"><input id="doc-key" class="erp-input" @bind="_docKey" /></FormField><FormField Label="Expires" For="doc-expiry"><input id="doc-expiry" type="date" class="erp-input" @bind="_docExpiry" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="RegisterDocumentAsync">Register document</Button></FormSection>
+    </div>
+  </Panel>
+  <Panel Title="Disciplinary history" NoPadding="true">
+    @foreach (var item in _profile.DisciplinaryActions) { <div class="hr-row"><strong>@item.ActionType</strong><span>@item.DecisionDate.ToString("yyyy-MM-dd")</span><span>@item.Description</span><span>@item.Outcome</span></div> }
+    <div class="erp-form hr-form"><FieldGrid><FormField Label="Action" For="discipline-type"><input id="discipline-type" class="erp-input" @bind="_disciplineType" /></FormField><FormField Label="Decision date" For="discipline-date"><input id="discipline-date" type="date" class="erp-input" @bind="_disciplineDate" /></FormField><FormField Label="Review date" For="discipline-review"><input id="discipline-review" type="date" class="erp-input" @bind="_disciplineReview" /></FormField><FormField Label="Description" For="discipline-desc"><input id="discipline-desc" class="erp-input" @bind="_disciplineDescription" /></FormField><FormField Label="Outcome" For="discipline-outcome"><input id="discipline-outcome" class="erp-input" @bind="_disciplineOutcome" /></FormField></FieldGrid><Button Variant="secondary" Loading="_busy" OnClick="AddDisciplinaryActionAsync">Record decision</Button></div>
+  </Panel>
+  @if (_profile.Employee.Status != EmployeeStatus.Terminated)
+  {
+    <Panel Title="Terminate employment">
+      <div class="erp-form"><FieldGrid><FormField Label="Termination date" For="term-date"><input id="term-date" type="date" class="erp-input" @bind="_terminationDate" /></FormField><FormField Label="Reason" For="term-reason"><input id="term-reason" class="erp-input" @bind="_terminationReason" /></FormField></FieldGrid><Button Variant="danger" Loading="_busy" OnClick="TerminateAsync">Terminate employee</Button></div>
+    </Panel>
+  }
+}
+
+@code {
+  [Parameter] public Guid EmployeeId { get; set; }
+  private EmployeeProfileDto? _profile; private OrganizationStructureDto? _orgStructure; private bool _busy; private string? _error;
+  private string _name = "", _email = "", _phone = "", _gender = "", _address = "", _selectedOrg = "", _selectedUnit = "", _selectedPosition = "", _employmentType = "FullTime", _changeType = "Transferred", _reason = "";
+  private DateTime _effectiveDate = DateTime.Today, _salaryDate = DateTime.Today, _terminationDate = DateTime.Today, _qualDate = DateTime.Today, _qualExpiry = DateTime.Today, _expStart = DateTime.Today, _contractStart = DateTime.Today, _disciplineDate = DateTime.Today;
+  private DateTime? _expEnd, _contractEnd, _docExpiry, _disciplineReview;
+  private DateTime? _dateOfBirth;
+  private decimal _newSalary; private string _salaryReason = "";
+  private string _qualType = "", _qualInstitution = "", _qualAward = "", _qualRef = "", _employer = "", _jobTitle = "", _expDescription = "", _contactName = "", _contactRelation = "", _contactPhone = "", _contactEmail = "", _contractNumber = "", _contractType = "", _contractKey = "", _docType = "", _docFile = "", _docKey = "", _disciplineType = "", _disciplineDescription = "", _disciplineOutcome = "", _terminationReason = "";
+  private string Currency => _orgStructure?.Organizations.FirstOrDefault(x => x.Id == _profile?.Employee.OrganizationId)?.CurrencyCode ?? "ETB";
+  private Dictionary<Guid, string> _orgs = [], _units = [], _positions = [];
+  protected override async Task OnParametersSetAsync() { await LoadAsync(); }
+  private async Task LoadAsync() {
+    _error = null; var result = await Sender.Send(new GetEmployeeProfileQuery(EmployeeId));
+    if (!result.IsSuccess) { _error = result.Error.Message; _profile = null; return; }
+    _profile = result.Value; _name = _profile.Employee.FullName; _email = _profile.Employee.Email; _phone = _profile.Employee.Phone;
+    _gender = _profile.Employee.Gender; _address = _profile.Employee.Address; _dateOfBirth = _profile.Employee.DateOfBirth?.ToDateTime(TimeOnly.MinValue);
+    var structure = await Sender.Send(new GetOrganizationStructureQuery()); if (structure.IsSuccess) { _orgStructure = structure.Value;
+      _orgs = _orgStructure.Organizations.ToDictionary(x => x.Id, x => $"{x.Code} — {x.Name}");
+      _units = _orgStructure.Units.ToDictionary(x => x.Id, x => $"{x.Code} — {x.Name}");
+      _positions = _orgStructure.Positions.ToDictionary(x => x.Id, x => $"{x.Code} — {x.Title}"); }
+  }
+  private static string NameOf(Guid? id, Dictionary<Guid, string> names) => id.HasValue && names.TryGetValue(id.Value, out var name) ? name : "Not assigned";
+  private async Task RunAsync(Func<Task<Result>> action, string success) { _busy = true; _error = null; var result = await action(); if (result.IsSuccess) { Toasts.Success(success, _profile?.Employee.EmpCode ?? ""); await LoadAsync(); } else _error = result.Error.Message; _busy = false; }
+  private Task SavePersonalAsync() => RunAsync(() => Sender.Send(new UpdateEmployeePersonalDetailsCommand(EmployeeId, _name, _email, _phone, _dateOfBirth.HasValue ? DateOnly.FromDateTime(_dateOfBirth.Value) : null, _gender, _address)), "Employee details saved");
+  private Task ChangeAssignmentAsync() { if (!Guid.TryParse(_selectedOrg, out var org) || !Guid.TryParse(_selectedUnit, out var unit) || !Guid.TryParse(_selectedPosition, out var position)) { _error = "Choose an organization, unit, and position."; return Task.CompletedTask; } return RunAsync(() => Sender.Send(new ChangeEmployeeAssignmentCommand(EmployeeId, org, unit, position, Enum.Parse<EmploymentType>(_employmentType), Enum.Parse<EmploymentChangeType>(_changeType), DateOnly.FromDateTime(_effectiveDate), _reason)), "Assignment history updated"); }
+  private Task ChangeSalaryAsync() => RunAsync(() => Sender.Send(new ChangeEmployeeCompensationCommand(EmployeeId, _newSalary, Currency, DateOnly.FromDateTime(_salaryDate), _salaryReason)), "Compensation history updated");
+  private Task AddQualificationAsync() => RunAsync(() => Sender.Send(new AddQualificationCommand(EmployeeId, _qualType, _qualInstitution, _qualAward, DateOnly.FromDateTime(_qualDate), DateOnly.FromDateTime(_qualExpiry), _qualRef)), "Qualification added");
+  private Task AddExperienceAsync() => RunAsync(() => Sender.Send(new AddWorkExperienceCommand(EmployeeId, _employer, _jobTitle, DateOnly.FromDateTime(_expStart), _expEnd.HasValue ? DateOnly.FromDateTime(_expEnd.Value) : null, _expDescription)), "Experience added");
+  private Task AddContactAsync() => RunAsync(() => Sender.Send(new AddEmergencyContactCommand(EmployeeId, _contactName, _contactRelation, _contactPhone, _contactEmail)), "Emergency contact added");
+  private Task AddContractAsync() => RunAsync(() => Sender.Send(new AddEmployeeContractCommand(EmployeeId, _contractNumber, _contractType, DateOnly.FromDateTime(_contractStart), _contractEnd.HasValue ? DateOnly.FromDateTime(_contractEnd.Value) : null, _contractKey)), "Contract record added");
+  private Task RegisterDocumentAsync() => RunAsync(() => Sender.Send(new RegisterEmployeeDocumentCommand(EmployeeId, _docType, _docFile, _docKey, _docExpiry.HasValue ? DateOnly.FromDateTime(_docExpiry.Value) : null)), "Document registered");
+  private Task AddDisciplinaryActionAsync() => RunAsync(() => Sender.Send(new AddDisciplinaryActionCommand(EmployeeId, _disciplineType, _disciplineDescription, DateOnly.FromDateTime(_disciplineDate), _disciplineReview.HasValue ? DateOnly.FromDateTime(_disciplineReview.Value) : null, _disciplineOutcome)), "Disciplinary action recorded");
+  private Task TerminateAsync() => RunAsync(() => Sender.Send(new TerminateEmployeeCommand(EmployeeId, DateOnly.FromDateTime(_terminationDate), _terminationReason)), "Employee terminated");
+}
+
+<style>
+  .hr-list { padding:0 var(--space-4); }
+  .hr-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:var(--space-3); align-items:center; padding:var(--space-3) 0; border-bottom:1px solid var(--color-border); }
+  .hr-form { padding:var(--space-4); border-top:1px solid var(--color-border); }
+</style>
