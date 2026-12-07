@@ -29,6 +29,13 @@ public interface IHrDbContext
     DbSet<ShiftSwapRequest> ShiftSwapRequests { get; }
     DbSet<OvertimeRequest> OvertimeRequests { get; }
     DbSet<FlexibleWorkArrangement> FlexibleWorkArrangements { get; }
+    DbSet<VacancyRequest> VacancyRequests { get; }
+    DbSet<Vacancy> Vacancies { get; }
+    DbSet<Candidate> Candidates { get; }
+    DbSet<JobApplication> JobApplications { get; }
+    DbSet<CandidateInterview> CandidateInterviews { get; }
+    DbSet<JobOffer> JobOffers { get; }
+    DbSet<OnboardingTask> OnboardingTasks { get; }
     DbSet<PayrollRun> PayrollRuns { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);

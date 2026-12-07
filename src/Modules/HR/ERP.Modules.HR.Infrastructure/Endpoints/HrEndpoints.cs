@@ -2,6 +2,7 @@ using ERP.BuildingBlocks.Web;
 using ERP.Modules.HR.Application.People;
 using ERP.Modules.HR.Application.Organization;
 using ERP.Modules.HR.Contracts;
+using ERP.Modules.HR.Domain.People;
 using ERP.SharedKernel.Messaging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -142,6 +143,58 @@ public static class HrEndpoints
             (await sender.Send(new DecideFlexibleWorkCommand(id, request.Approve), ct)).ToHttpResult())
             .RequirePermission(HrPermissions.FlexibleWorkApprove).WithName("DecideHrFlexibleWork");
 
+        group.MapGet("/recruitment/vacancies", async (bool? publishedOnly, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetVacanciesQuery(publishedOnly ?? false), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentRead).WithName("GetHrVacancies");
+        group.MapPost("/recruitment/vacancy-requests", async (SubmitVacancyRequestCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(id => $"/api/v1/hr/recruitment/vacancy-requests/{id}"))
+            .RequirePermission(HrPermissions.RecruitmentWrite).WithName("SubmitHrVacancyRequest");
+        group.MapGet("/recruitment/vacancy-requests", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetVacancyRequestsQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentRead).WithName("GetHrVacancyRequests");
+        group.MapPost("/recruitment/vacancy-requests/{id:guid}/decision", async (Guid id, DecideOvertimeRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new DecideVacancyRequestCommand(id, request.Approve), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentApprove).WithName("DecideHrVacancyRequest");
+        group.MapPost("/recruitment/vacancies", async (CreateVacancyCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(x => $"/api/v1/hr/recruitment/vacancies/{x.Id}"))
+            .RequirePermission(HrPermissions.RecruitmentWrite).WithName("CreateHrVacancy");
+        group.MapPost("/recruitment/vacancies/{id:guid}/publish", async (Guid id, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new PublishVacancyCommand(id), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentApprove).WithName("PublishHrVacancy");
+        group.MapPost("/recruitment/applications", async (ApplyToVacancyCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(id => $"/api/v1/hr/recruitment/applications/{id}"))
+            .RequirePermission(HrPermissions.RecruitmentWrite).WithName("ApplyToHrVacancy");
+        group.MapGet("/recruitment/applications", async (Guid? vacancyId, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetApplicationsQuery(vacancyId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentRead).WithName("GetHrApplications");
+        group.MapPut("/recruitment/applications/{id:guid}/stage", async (Guid id, SetApplicationStageRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new SetApplicationStageCommand(id, request.Stage, request.AssessmentNotes), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentWrite).WithName("SetHrApplicationStage");
+        group.MapPost("/recruitment/interviews", async (ScheduleInterviewCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(id => $"/api/v1/hr/recruitment/interviews/{id}"))
+            .RequirePermission(HrPermissions.RecruitmentWrite).WithName("ScheduleHrInterview");
+        group.MapPut("/recruitment/interviews/{id:guid}/feedback", async (Guid id, RecordInterviewFeedbackRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new RecordInterviewFeedbackCommand(id, request.Feedback, request.Score), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentWrite).WithName("RecordHrInterviewFeedback");
+        group.MapPost("/recruitment/offers", async (CreateJobOfferCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(id => $"/api/v1/hr/recruitment/offers/{id}"))
+            .RequirePermission(HrPermissions.RecruitmentOffer).WithName("CreateHrJobOffer");
+        group.MapGet("/recruitment/offers", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetJobOffersQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentRead).WithName("GetHrJobOffers");
+        group.MapPost("/recruitment/offers/{id:guid}/decision", async (Guid id, DecideJobOfferRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new DecideJobOfferCommand(id, request.Accept), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.RecruitmentOffer).WithName("DecideHrJobOffer");
+        group.MapPost("/recruitment/offers/{id:guid}/convert", async (Guid id, ConvertOfferRequest request, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ConvertOfferToEmployeeCommand(id, request.EmpCode, request.EmploymentType), ct)).ToCreatedHttpResult(x => $"/api/v1/hr/employees/{x.Id}"))
+            .RequirePermission(HrPermissions.RecruitmentOffer).WithName("ConvertHrOfferToEmployee");
+        group.MapGet("/onboarding/tasks", async (Guid? employeeId, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetOnboardingTasksQuery(employeeId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.OnboardingManage).WithName("GetHrOnboardingTasks");
+        group.MapPost("/onboarding/tasks/{id:guid}/complete", async (Guid id, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new CompleteOnboardingTaskCommand(id), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.OnboardingManage).WithName("CompleteHrOnboardingTask");
+
         group.MapGet("/payroll/runs", async (ISender sender, CancellationToken ct) =>
             (await sender.Send(new GetPayrollRunsQuery(), ct)).ToHttpResult())
             .RequirePermission(HrPermissions.PayrollRun);
@@ -153,6 +206,10 @@ public static class HrEndpoints
 }
 
 public sealed record DecideOvertimeRequest(bool Approve);
+public sealed record SetApplicationStageRequest(ApplicationStage Stage, string AssessmentNotes);
+public sealed record RecordInterviewFeedbackRequest(string Feedback, decimal Score);
+public sealed record DecideJobOfferRequest(bool Accept);
+public sealed record ConvertOfferRequest(string EmpCode, EmploymentType EmploymentType = EmploymentType.FullTime);
 
 public sealed record RestructureOrganizationUnitRequest(Guid? ParentUnitId, string Name,
     ERP.Modules.HR.Domain.People.OrganizationUnitType Type, DateOnly EffectiveDate, DateOnly? EffectiveTo, string Reason);

@@ -37,6 +37,13 @@ public sealed class HrDbContext(
     public DbSet<ShiftSwapRequest> ShiftSwapRequests => Set<ShiftSwapRequest>();
     public DbSet<OvertimeRequest> OvertimeRequests => Set<OvertimeRequest>();
     public DbSet<FlexibleWorkArrangement> FlexibleWorkArrangements => Set<FlexibleWorkArrangement>();
+    public DbSet<VacancyRequest> VacancyRequests => Set<VacancyRequest>();
+    public DbSet<Vacancy> Vacancies => Set<Vacancy>();
+    public DbSet<Candidate> Candidates => Set<Candidate>();
+    public DbSet<JobApplication> JobApplications => Set<JobApplication>();
+    public DbSet<CandidateInterview> CandidateInterviews => Set<CandidateInterview>();
+    public DbSet<JobOffer> JobOffers => Set<JobOffer>();
+    public DbSet<OnboardingTask> OnboardingTasks => Set<OnboardingTask>();
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -215,6 +222,41 @@ public sealed class HrDbContext(
         {
             b.ToTable("flexible_work_arrangements"); b.HasKey(x => x.Id); b.Property(x => x.Type).HasConversion<string>().HasMaxLength(24); b.Property(x => x.Notes).HasMaxLength(1000).IsRequired();
             b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.StartDate });
+        });
+        modelBuilder.Entity<VacancyRequest>(b =>
+        {
+            b.ToTable("vacancy_requests"); b.HasKey(x => x.Id); b.Property(x => x.BusinessReason).HasMaxLength(2000).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.Id }).IsUnique(); b.HasIndex(x => new { x.TenantId, x.PositionId, x.Status });
+        });
+        modelBuilder.Entity<Vacancy>(b =>
+        {
+            b.ToTable("vacancies"); b.HasKey(x => x.Id); b.Property(x => x.Code).HasMaxLength(40).IsRequired(); b.Property(x => x.Title).HasMaxLength(150).IsRequired(); b.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique(); b.HasIndex(x => new { x.TenantId, x.VacancyRequestId }).IsUnique(); b.HasIndex(x => new { x.TenantId, x.Id }).IsUnique();
+        });
+        modelBuilder.Entity<Candidate>(b =>
+        {
+            b.ToTable("candidates"); b.HasKey(x => x.Id); b.Property(x => x.FullName).HasMaxLength(200).IsRequired(); b.Property(x => x.Email).HasMaxLength(254).IsRequired();
+            b.Property(x => x.Phone).HasMaxLength(40).IsRequired(); b.Property(x => x.ProfileReference).HasMaxLength(500).IsRequired(); b.HasIndex(x => new { x.TenantId, x.Email }).IsUnique();
+        });
+        modelBuilder.Entity<JobApplication>(b =>
+        {
+            b.ToTable("job_applications"); b.HasKey(x => x.Id); b.Property(x => x.AssessmentNotes).HasMaxLength(2000).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.VacancyId, x.CandidateId }).IsUnique(); b.HasIndex(x => new { x.TenantId, x.VacancyId, x.Stage }); b.HasIndex(x => new { x.TenantId, x.Id }).IsUnique();
+        });
+        modelBuilder.Entity<CandidateInterview>(b =>
+        {
+            b.ToTable("candidate_interviews"); b.HasKey(x => x.Id); b.Property(x => x.Interviewer).HasMaxLength(200).IsRequired(); b.Property(x => x.LocationOrLink).HasMaxLength(500).IsRequired(); b.Property(x => x.Feedback).HasMaxLength(2000).IsRequired(); b.Property(x => x.Score).HasPrecision(5, 2);
+            b.HasIndex(x => new { x.TenantId, x.ApplicationId, x.ScheduledAt });
+        });
+        modelBuilder.Entity<JobOffer>(b =>
+        {
+            b.ToTable("job_offers"); b.HasKey(x => x.Id); b.Property(x => x.MonthlySalary).HasPrecision(19, 4); b.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.ApplicationId }).IsUnique(); b.HasIndex(x => new { x.TenantId, x.Id }).IsUnique();
+        });
+        modelBuilder.Entity<OnboardingTask>(b =>
+        {
+            b.ToTable("onboarding_tasks"); b.HasKey(x => x.Id); b.Property(x => x.Title).HasMaxLength(160).IsRequired(); b.Property(x => x.OwnerRole).HasMaxLength(80).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.Status, x.DueDate });
         });
 
         modelBuilder.Entity<PayrollRun>(b =>

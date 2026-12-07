@@ -31,6 +31,7 @@ public sealed class HrModule : IModule
             new("Organization structure", "/hr/organization", HrPermissions.OrganizationRead),
             new("Leave requests", "/hr/leaves", HrPermissions.EmployeesRead),
             new("Attendance & shifts", "/hr/attendance", HrPermissions.AttendanceRead),
+            new("Recruitment", "/hr/recruitment", HrPermissions.RecruitmentRead),
             new("Payroll runs", "/hr/payroll", HrPermissions.PayrollRun)
         ]);
 
@@ -62,6 +63,23 @@ public sealed class HrModule : IModule
         services.AddScoped<IRequestHandler<RequestFlexibleWorkCommand, Result<Guid>>, RequestFlexibleWorkHandler>();
         services.AddScoped<IRequestHandler<DecideFlexibleWorkCommand, Result>, DecideFlexibleWorkHandler>();
         services.AddScoped<IRequestHandler<GetAbsenceTrendQuery, Result<AbsenceTrendDto>>, GetAbsenceTrendHandler>();
+        services.AddScoped<IRequestHandler<SubmitVacancyRequestCommand, Result<Guid>>, SubmitVacancyRequestHandler>();
+        services.AddScoped<IRequestHandler<DecideVacancyRequestCommand, Result>, DecideVacancyRequestHandler>();
+        services.AddScoped<IRequestHandler<GetVacancyRequestsQuery, Result<IReadOnlyList<VacancyRequestDto>>>, GetVacancyRequestsHandler>();
+        services.AddScoped<IRequestHandler<CreateVacancyCommand, Result<VacancyDto>>, CreateVacancyHandler>();
+        services.AddScoped<IRequestHandler<PublishVacancyCommand, Result>, PublishVacancyHandler>();
+        services.AddScoped<IRequestHandler<GetVacanciesQuery, Result<IReadOnlyList<VacancyDto>>>, GetVacanciesHandler>();
+        services.AddScoped<IRequestHandler<ApplyToVacancyCommand, Result<Guid>>, ApplyToVacancyHandler>();
+        services.AddScoped<IRequestHandler<SetApplicationStageCommand, Result>, SetApplicationStageHandler>();
+        services.AddScoped<IRequestHandler<GetApplicationsQuery, Result<IReadOnlyList<RecruitmentApplicationDto>>>, GetApplicationsHandler>();
+        services.AddScoped<IRequestHandler<ScheduleInterviewCommand, Result<Guid>>, ScheduleInterviewHandler>();
+        services.AddScoped<IRequestHandler<RecordInterviewFeedbackCommand, Result>, RecordInterviewFeedbackHandler>();
+        services.AddScoped<IRequestHandler<CreateJobOfferCommand, Result<Guid>>, CreateJobOfferHandler>();
+        services.AddScoped<IRequestHandler<GetJobOffersQuery, Result<IReadOnlyList<JobOfferDto>>>, GetJobOffersHandler>();
+        services.AddScoped<IRequestHandler<DecideJobOfferCommand, Result>, DecideJobOfferHandler>();
+        services.AddScoped<IRequestHandler<ConvertOfferToEmployeeCommand, Result<EmployeeDto>>, ConvertOfferToEmployeeHandler>();
+        services.AddScoped<IRequestHandler<GetOnboardingTasksQuery, Result<IReadOnlyList<OnboardingTaskDto>>>, GetOnboardingTasksHandler>();
+        services.AddScoped<IRequestHandler<CompleteOnboardingTaskCommand, Result>, CompleteOnboardingTaskHandler>();
         services.AddScoped<IRequestHandler<RunPayrollCommand, Result<PayrollRunDto>>, RunPayrollHandler>();
         services.AddScoped<IRequestHandler<GetPayrollRunsQuery, Result<IReadOnlyList<PayrollRunDto>>>, GetPayrollRunsHandler>();
         services.AddValidatorsFromAssemblyContaining<CreateOrganizationUnitValidator>();

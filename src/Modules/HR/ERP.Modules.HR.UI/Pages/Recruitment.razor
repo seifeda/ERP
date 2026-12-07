@@ -1,0 +1,232 @@
+@page "/hr/recruitment"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Recruitment & Onboarding — Ledger ERP</PageTitle>
+<PageHeader Title="Recruitment & onboarding" Description="Approve position requests, publish vacancies, assess candidates, and track new hire onboarding." />
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+
+<Panel Title="Request a vacancy">
+  <div class="erp-form">
+    <FieldGrid>
+      <FormField Label="Approved position" For="rec-position">
+        <select id="rec-position" class="erp-select" @bind="_positionId"><option value="@Guid.Empty">Select position...</option>@foreach (var p in _positions) { <option value="@p.Id">@p.Code — @p.Title (@Math.Max(0,p.ApprovedHeadcount-p.OccupiedHeadcount) open)</option> }</select>
+      </FormField>
+      <FormField Label="Headcount" For="rec-count"><input id="rec-count" class="erp-input" type="number" min="1" @bind="_headcount" /></FormField>
+      <FormField Label="Requested start" For="rec-start"><input id="rec-start" class="erp-input" type="date" @bind="_requestedStart" /></FormField>
+      <FormField Label="Business reason" For="rec-reason"><input id="rec-reason" class="erp-input" @bind="_reason" /></FormField>
+    </FieldGrid>
+    <Button Variant="primary" Loading="_busy" OnClick="SubmitVacancyRequestAsync">Submit request</Button>
+  </div>
+</Panel>
+
+<Panel NoPadding="true">
+  <DataTable TItem="VacancyRequestDto" Items="_requests" Loading="_loading" EmptyTitle="No vacancy requests" EmptyDescription="Approved position requests will appear here.">
+    <ChildContent>
+      <DataColumn TItem="VacancyRequestDto" Title="Position">@context.PositionTitle</DataColumn>
+      <DataColumn TItem="VacancyRequestDto" Title="Headcount">@context.Headcount</DataColumn>
+      <DataColumn TItem="VacancyRequestDto" Title="Start date">@context.RequestedStartDate.ToString("yyyy-MM-dd")</DataColumn>
+      <DataColumn TItem="VacancyRequestDto" Title="Status"><StatusBadge Tone="@(context.Status == VacancyRequestStatus.Approved ? "success" : context.Status == VacancyRequestStatus.Rejected ? "danger" : "warning")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="VacancyRequestDto" Title="Action">
+        @if (context.Status == VacancyRequestStatus.Pending)
+        {
+          <Button Variant="secondary" Size="sm" OnClick="() => DecideRequestAsync(context.Id, true)">Approve</Button>
+          <Button Variant="ghost" Size="sm" OnClick="() => DecideRequestAsync(context.Id, false)">Reject</Button>
+        }
+        @if (context.Status == VacancyRequestStatus.Approved && !_vacancies.Any(v => v.VacancyRequestId == context.Id))
+        { <Button Variant="secondary" Size="sm" OnClick="() => CreateVacancyAsync(context)">Create vacancy</Button> }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+<Panel NoPadding="true">
+  <DataTable TItem="VacancyDto" Items="_vacancies" Loading="_loading" EmptyTitle="No vacancies" EmptyDescription="Created vacancies will appear here for publishing.">
+    <ChildContent>
+      <DataColumn TItem="VacancyDto" Title="Code">@context.Code</DataColumn>
+      <DataColumn TItem="VacancyDto" Title="Position">@context.Title</DataColumn>
+      <DataColumn TItem="VacancyDto" Title="Applications">@_applications.Count(a => a.VacancyId == context.Id)</DataColumn>
+      <DataColumn TItem="VacancyDto" Title="Closes">@context.CloseDate.ToString("yyyy-MM-dd")</DataColumn>
+      <DataColumn TItem="VacancyDto" Title="Status">@(context.IsPublished ? "Published" : "Draft")</DataColumn>
+      <DataColumn TItem="VacancyDto" Title="Action">@if (!context.IsPublished) { <Button Variant="secondary" Size="sm" OnClick="() => PublishAsync(context.Id)">Publish</Button> }</DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+<Panel Title="Candidate application">
+  <div class="erp-form">
+    <FieldGrid>
+      <FormField Label="Published vacancy" For="apply-vacancy"><select id="apply-vacancy" class="erp-select" @bind="_applyVacancyId"><option value="@Guid.Empty">Select vacancy...</option>@foreach (var v in _vacancies.Where(v => v.IsPublished && !v.IsClosed)) { <option value="@v.Id">@v.Code — @v.Title</option> }</select></FormField>
+      <FormField Label="Full name" For="apply-name"><input id="apply-name" class="erp-input" @bind="_candidateName" /></FormField>
+      <FormField Label="Email" For="apply-email"><input id="apply-email" class="erp-input" type="email" @bind="_candidateEmail" /></FormField>
+      <FormField Label="Phone" For="apply-phone"><input id="apply-phone" class="erp-input" @bind="_candidatePhone" /></FormField>
+    </FieldGrid>
+    <Button Variant="secondary" Loading="_busy" OnClick="ApplyAsync">Register application</Button>
+  </div>
+</Panel>
+
+<Panel NoPadding="true">
+  <DataTable TItem="RecruitmentApplicationDto" Items="_applications" Loading="_loading" EmptyTitle="No applications" EmptyDescription="Candidate applications appear here for review.">
+    <ChildContent>
+      <DataColumn TItem="RecruitmentApplicationDto" Title="Candidate">@context.CandidateName</DataColumn>
+      <DataColumn TItem="RecruitmentApplicationDto" Title="Email">@context.CandidateEmail</DataColumn>
+      <DataColumn TItem="RecruitmentApplicationDto" Title="Applied">@context.AppliedOn.ToString("yyyy-MM-dd")</DataColumn>
+      <DataColumn TItem="RecruitmentApplicationDto" Title="Stage"><StatusBadge Tone="@(context.Stage == ApplicationStage.Selected ? "success" : context.Stage == ApplicationStage.Rejected ? "danger" : "warning")" Label="@context.Stage.ToString()" /></DataColumn>
+      <DataColumn TItem="RecruitmentApplicationDto" Title="Assessment">
+        @if (context.Stage is not (ApplicationStage.Selected or ApplicationStage.Rejected or ApplicationStage.Withdrawn))
+        {
+          <select class="erp-select" value="@context.Stage" @onchange="e => SetStageAsync(context.Id, e.Value?.ToString())">
+            <option value="Screening">Screening</option><option value="Interview">Interview</option><option value="Selected">Selected</option><option value="Rejected">Rejected</option>
+          </select>
+        }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+<Panel Title="Prepare an offer">
+  <div class="erp-form">
+    <FieldGrid>
+      <FormField Label="Selected candidate" For="offer-application"><select id="offer-application" class="erp-select" @bind="_offerApplicationId"><option value="@Guid.Empty">Select candidate...</option>@foreach (var a in _applications.Where(a => a.Stage == ApplicationStage.Selected && !_offers.Any(o => o.ApplicationId == a.Id))) { <option value="@a.Id">@a.CandidateName — @a.CandidateEmail</option> }</select></FormField>
+      <FormField Label="Monthly salary" For="offer-salary"><input id="offer-salary" class="erp-input" type="number" step="0.01" @bind="_offerSalary" /></FormField>
+      <FormField Label="Currency" For="offer-currency"><input id="offer-currency" class="erp-input" maxlength="3" @bind="_offerCurrency" /></FormField>
+      <FormField Label="Proposed hire date" For="offer-hire"><input id="offer-hire" class="erp-input" type="date" @bind="_hireDate" /></FormField>
+      <FormField Label="Expires on" For="offer-expiry"><input id="offer-expiry" class="erp-input" type="date" @bind="_offerExpires" /></FormField>
+    </FieldGrid>
+    <Button Variant="secondary" Loading="_busy" OnClick="CreateOfferAsync">Create offer</Button>
+  </div>
+</Panel>
+<Panel NoPadding="true">
+  <DataTable TItem="JobOfferDto" Items="_offers" Loading="_loading" EmptyTitle="No offers" EmptyDescription="Offers will appear here when a selected candidate receives one.">
+    <ChildContent>
+      <DataColumn TItem="JobOfferDto" Title="Candidate">@context.CandidateName</DataColumn>
+      <DataColumn TItem="JobOfferDto" Title="Salary">@context.MonthlySalary @context.CurrencyCode</DataColumn>
+      <DataColumn TItem="JobOfferDto" Title="Hire date">@context.ProposedHireDate.ToString("yyyy-MM-dd")</DataColumn>
+      <DataColumn TItem="JobOfferDto" Title="Status"><StatusBadge Tone="@(context.Status == OfferStatus.Accepted ? "success" : context.Status == OfferStatus.Declined ? "danger" : "warning")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="JobOfferDto" Title="Action">
+        @if (context.Status == OfferStatus.Pending)
+        { <Button Variant="secondary" Size="sm" OnClick="() => DecideOfferAsync(context.Id, true)">Accept</Button><Button Variant="ghost" Size="sm" OnClick="() => DecideOfferAsync(context.Id, false)">Decline</Button> }
+        @if (context.Status == OfferStatus.Accepted && context.EmployeeId is null)
+        { <Button Variant="secondary" Size="sm" OnClick="() => ConvertOfferAsync(context.Id)">Hire & create tasks</Button> }
+        @if (context.EmployeeId is not null) { <span>Employee created</span> }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+<Panel NoPadding="true">
+  <DataTable TItem="OnboardingTaskDto" Items="_tasks" Loading="_loading" EmptyTitle="No onboarding tasks" EmptyDescription="Tasks are generated when an accepted offer is converted to an employee.">
+    <ChildContent>
+      <DataColumn TItem="OnboardingTaskDto" Title="Employee">@EmployeeName(context.EmployeeId)</DataColumn>
+      <DataColumn TItem="OnboardingTaskDto" Title="Task">@context.Title</DataColumn>
+      <DataColumn TItem="OnboardingTaskDto" Title="Owner">@context.OwnerRole</DataColumn>
+      <DataColumn TItem="OnboardingTaskDto" Title="Due">@context.DueDate.ToString("yyyy-MM-dd")</DataColumn>
+      <DataColumn TItem="OnboardingTaskDto" Title="Action">@if (context.Status != OnboardingTaskStatus.Completed) { <Button Variant="secondary" Size="sm" OnClick="() => CompleteTaskAsync(context.Id)">Complete</Button> }</DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<PositionDto> _positions = [];
+  private List<EmployeeDto> _employees = [];
+  private List<VacancyRequestDto> _requests = [];
+  private List<VacancyDto> _vacancies = [];
+  private List<RecruitmentApplicationDto> _applications = [];
+  private List<OnboardingTaskDto> _tasks = [];
+  private List<JobOfferDto> _offers = [];
+  private bool _loading = true, _busy;
+  private string? _error;
+  private Guid _positionId, _applyVacancyId;
+  private Guid _offerApplicationId;
+  private int _headcount = 1;
+  private DateOnly _requestedStart = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
+  private string _reason = "", _candidateName = "", _candidateEmail = "", _candidatePhone = "";
+  private decimal _offerSalary;
+  private string _offerCurrency = "ETB";
+  private DateOnly _hireDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30));
+  private DateOnly _offerExpires = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14));
+  protected override async Task OnInitializedAsync()
+  {
+    var employees = await Sender.Send(new GetEmployeesQuery());
+    if (employees.IsSuccess) _employees = employees.Value.ToList();
+    var structure = await Sender.Send(new GetOrganizationStructureQuery());
+    if (structure.IsSuccess) _positions = structure.Value.Positions.Where(x => x.IsActive && x.ApprovedHeadcount > x.OccupiedHeadcount).ToList();
+    await LoadAsync();
+  }
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var requests = Sender.Send(new GetVacancyRequestsQuery()); var vacancies = Sender.Send(new GetVacanciesQuery());
+    var applications = Sender.Send(new GetApplicationsQuery()); var tasks = Sender.Send(new GetOnboardingTasksQuery()); var offers = Sender.Send(new GetJobOffersQuery());
+    await Task.WhenAll(requests, vacancies, applications, tasks, offers);
+    if (requests.Result.IsSuccess) _requests = requests.Result.Value.ToList(); else _error = requests.Result.Error.Message;
+    if (vacancies.Result.IsSuccess) _vacancies = vacancies.Result.Value.ToList(); else _error = vacancies.Result.Error.Message;
+    if (applications.Result.IsSuccess) _applications = applications.Result.Value.ToList(); else _error = applications.Result.Error.Message;
+    if (tasks.Result.IsSuccess) _tasks = tasks.Result.Value.ToList(); else _error = tasks.Result.Error.Message;
+    if (offers.Result.IsSuccess) _offers = offers.Result.Value.ToList(); else _error = offers.Result.Error.Message;
+    _loading = false;
+  }
+  private string EmployeeName(Guid id) => _employees.FirstOrDefault(e => e.Id == id)?.FullName ?? "Employee " + id.ToString("N")[..8];
+  private async Task SubmitVacancyRequestAsync()
+  {
+    _busy = true; _error = null;
+    var result = await Sender.Send(new SubmitVacancyRequestCommand(_positionId, _headcount, _reason, _requestedStart));
+    if (result.IsSuccess) { Toasts.Success("Vacancy request submitted"); await LoadAsync(); } else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task DecideRequestAsync(Guid id, bool approve)
+  {
+    var result = await Sender.Send(new DecideVacancyRequestCommand(id, approve));
+    if (result.IsSuccess) { Toasts.Success(approve ? "Vacancy request approved" : "Vacancy request rejected"); await LoadAsync(); } else _error = result.Error.Message;
+  }
+  private async Task CreateVacancyAsync(VacancyRequestDto request)
+  {
+    var code = $"VAC-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+    var openDate = DateOnly.FromDateTime(DateTime.UtcNow);
+    var closeDate = request.RequestedStartDate > openDate ? request.RequestedStartDate.AddDays(-1) : openDate;
+    var result = await Sender.Send(new CreateVacancyCommand(request.Id, code, request.BusinessReason, openDate, closeDate));
+    if (result.IsSuccess) { Toasts.Success("Vacancy created"); await LoadAsync(); } else _error = result.Error.Message;
+  }
+  private async Task PublishAsync(Guid id)
+  {
+    var result = await Sender.Send(new PublishVacancyCommand(id));
+    if (result.IsSuccess) { Toasts.Success("Vacancy published"); await LoadAsync(); } else _error = result.Error.Message;
+  }
+  private async Task ApplyAsync()
+  {
+    _busy = true; _error = null;
+    var result = await Sender.Send(new ApplyToVacancyCommand(_applyVacancyId, _candidateName, _candidateEmail, _candidatePhone, null, ""));
+    if (result.IsSuccess) { Toasts.Success("Application registered"); _candidateName = _candidateEmail = _candidatePhone = ""; await LoadAsync(); } else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task SetStageAsync(Guid id, string? stage)
+  {
+    if (!Enum.TryParse<ApplicationStage>(stage, out var parsed)) return;
+    var result = await Sender.Send(new SetApplicationStageCommand(id, parsed, "Stage updated by recruiter"));
+    if (result.IsSuccess) await LoadAsync(); else _error = result.Error.Message;
+  }
+  private async Task CompleteTaskAsync(Guid id)
+  {
+    var result = await Sender.Send(new CompleteOnboardingTaskCommand(id));
+    if (result.IsSuccess) await LoadAsync(); else _error = result.Error.Message;
+  }
+  private async Task CreateOfferAsync()
+  {
+    _busy = true; _error = null;
+    var result = await Sender.Send(new CreateJobOfferCommand(_offerApplicationId, _offerSalary, _offerCurrency, _hireDate, _offerExpires));
+    if (result.IsSuccess) { Toasts.Success("Offer created"); await LoadAsync(); } else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task DecideOfferAsync(Guid id, bool accept)
+  {
+    var result = await Sender.Send(new DecideJobOfferCommand(id, accept));
+    if (result.IsSuccess) { Toasts.Success(accept ? "Offer accepted" : "Offer declined"); await LoadAsync(); } else _error = result.Error.Message;
+  }
+  private async Task ConvertOfferAsync(Guid id)
+  {
+    var code = $"REC-{Guid.NewGuid():N}"[..14].ToUpperInvariant();
+    var result = await Sender.Send(new ConvertOfferToEmployeeCommand(id, code));
+    if (result.IsSuccess) { Toasts.Success($"{result.Value.FullName} hired; onboarding tasks created"); await LoadAsync(); } else _error = result.Error.Message;
+  }
+}
