@@ -1,6 +1,7 @@
 using ERP.BuildingBlocks.Persistence;
 using ERP.Modules.Sales.Application.Abstractions;
 using ERP.Modules.Sales.Domain.Customers;
+using ERP.Modules.Sales.Domain.Crm;
 using ERP.Modules.Sales.Domain.Orders;
 using ERP.SharedKernel.Abstractions;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ public sealed class SalesDbContext(
     protected override string Schema => "sales";
 
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<SalesContact> SalesContacts => Set<SalesContact>();
+    public DbSet<SalesOpportunity> SalesOpportunities => Set<SalesOpportunity>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -32,6 +35,22 @@ public sealed class SalesDbContext(
             b.Property(x => x.CurrentExposure).HasPrecision(19, 4);
             b.Property(x => x.PaymentTerms).HasMaxLength(32).IsRequired();
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<SalesContact>(b =>
+        {
+            b.ToTable("contacts"); b.HasKey(x => x.Id);
+            b.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.JobTitle).HasMaxLength(120); b.Property(x => x.Email).HasMaxLength(254); b.Property(x => x.Phone).HasMaxLength(40);
+            b.HasIndex(x => new { x.TenantId, x.CustomerId });
+        });
+
+        modelBuilder.Entity<SalesOpportunity>(b =>
+        {
+            b.ToTable("opportunities"); b.HasKey(x => x.Id);
+            b.Property(x => x.Name).HasMaxLength(200).IsRequired(); b.Property(x => x.Amount).HasPrecision(19, 4);
+            b.Property(x => x.Stage).HasConversion<string>().HasMaxLength(24); b.Property(x => x.LossReason).HasMaxLength(500);
+            b.HasIndex(x => new { x.TenantId, x.Stage, x.ExpectedCloseDate });
         });
 
         modelBuilder.Entity<SalesOrder>(b =>

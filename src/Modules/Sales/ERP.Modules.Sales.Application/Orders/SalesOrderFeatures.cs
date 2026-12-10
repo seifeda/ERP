@@ -119,6 +119,7 @@ public sealed class ConfirmSalesOrderHandler(
             var reserveRes = await inventory.ReserveStockAsync(line.StockItemId, order.WarehouseId, line.Quantity, order.OrderNumber, ct);
             if (reserveRes.IsFailure)
             {
+                await inventory.ReleaseReservationsAsync(order.OrderNumber, order.WarehouseId, ct);
                 return reserveRes;
             }
         }
@@ -126,7 +127,15 @@ public sealed class ConfirmSalesOrderHandler(
         var confirmRes = order.Confirm(clock.UtcNow);
         if (confirmRes.IsFailure)
         {
+            await inventory.ReleaseReservationsAsync(order.OrderNumber, order.WarehouseId, ct);
             return confirmRes;
+        }
+
+        var pickWaveRes = await inventory.CreateReservationPickWaveAsync(order.OrderNumber, order.WarehouseId, ct);
+        if (pickWaveRes.IsFailure)
+        {
+            await inventory.ReleaseReservationsAsync(order.OrderNumber, order.WarehouseId, ct);
+            return pickWaveRes;
         }
 
         db.StageIntegrationEvent(new SalesOrderConfirmed(
@@ -141,6 +150,7 @@ public sealed record ShipSalesOrderCommand(Guid OrderId) : ICommand;
 
 public sealed class ShipSalesOrderHandler(
     ISalesDbContext db,
+    IInventoryStockContract inventory,
     ITenantContext tenantContext,
     IDateTimeProvider clock) : IRequestHandler<ShipSalesOrderCommand, Result>
 {
@@ -151,6 +161,9 @@ public sealed class ShipSalesOrderHandler(
         {
             return Error.NotFound("sales.order.not_found", "Sales order was not found.");
         }
+
+        if (!await inventory.IsReservationPickWavePostedAsync(order.OrderNumber, order.WarehouseId, ct))
+            return Error.Conflict("sales.order.picking_incomplete", "Complete and post this order's inventory pick wave before shipping.");
 
         var shipRes = order.Ship(clock.UtcNow);
         if (shipRes.IsFailure)

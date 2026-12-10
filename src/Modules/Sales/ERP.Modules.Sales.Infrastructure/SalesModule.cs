@@ -2,6 +2,7 @@ using ERP.BuildingBlocks;
 using ERP.BuildingBlocks.Modules;
 using ERP.Modules.Sales.Application.Abstractions;
 using ERP.Modules.Sales.Application.Customers;
+using ERP.Modules.Sales.Application.Crm;
 using ERP.Modules.Sales.Application.Orders;
 using ERP.Modules.Sales.Contracts;
 using ERP.Modules.Sales.Infrastructure.Endpoints;
@@ -27,7 +28,8 @@ public sealed class SalesModule : IModule
         Navigation:
         [
             new("Sales orders", "/sales/orders", SalesPermissions.OrdersRead),
-            new("Customers", "/sales/customers", SalesPermissions.CustomersRead)
+            new("Customers", "/sales/customers", SalesPermissions.CustomersRead),
+            new("CRM pipeline", "/sales/crm", SalesPermissions.CrmRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -39,6 +41,11 @@ public sealed class SalesModule : IModule
 
         services.AddScoped<IRequestHandler<CreateCustomerCommand, Result<CustomerDto>>, CreateCustomerHandler>();
         services.AddScoped<IRequestHandler<GetCustomersQuery, Result<IReadOnlyList<CustomerDto>>>, GetCustomersHandler>();
+        services.AddScoped<IRequestHandler<CreateSalesContactCommand, Result<SalesContactDto>>, CreateSalesContactHandler>();
+        services.AddScoped<IRequestHandler<GetSalesContactsQuery, Result<IReadOnlyList<SalesContactDto>>>, GetSalesContactsHandler>();
+        services.AddScoped<IRequestHandler<CreateSalesOpportunityCommand, Result<SalesOpportunityDto>>, CreateSalesOpportunityHandler>();
+        services.AddScoped<IRequestHandler<MoveSalesOpportunityCommand, Result>, MoveSalesOpportunityHandler>();
+        services.AddScoped<IRequestHandler<GetSalesOpportunitiesQuery, Result<IReadOnlyList<SalesOpportunityDto>>>, GetSalesOpportunitiesHandler>();
 
         services.AddScoped<IRequestHandler<CreateSalesOrderCommand, Result<SalesOrderDto>>, CreateSalesOrderHandler>();
         services.AddScoped<IRequestHandler<ConfirmSalesOrderCommand, Result>, ConfirmSalesOrderHandler>();

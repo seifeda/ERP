@@ -84,6 +84,16 @@ public static class FinanceEndpoints
         .WithSummary("Open or reopen a fiscal period")
         .RequirePermission(FinancePermissions.PeriodsManage);
 
+        group.MapGet("/periods/{id:guid}/checklist", async (Guid id, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetPeriodCloseChecklistQuery(id), ct)).ToHttpResult())
+        .WithName("GetPeriodCloseChecklist")
+        .RequirePermission(FinancePermissions.PeriodsRead);
+
+        group.MapPost("/periods/checklist/{itemId:guid}/complete", async (Guid itemId, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new CompletePeriodCloseChecklistItemCommand(itemId), ct)).ToHttpResult())
+        .WithName("CompletePeriodCloseChecklistItem")
+        .RequirePermission(FinancePermissions.PeriodsManage);
+
         group.MapPost("/periods/{id:guid}/close", async (
             Guid id,
             ISender sender,
@@ -226,6 +236,15 @@ public static class FinanceEndpoints
         })
         .WithName("AddBankStatementLine")
         .WithSummary("Import or add a bank statement line")
+        .RequirePermission(FinancePermissions.PaymentsWrite);
+
+        group.MapPost("/reconciliation/import", async (
+            ImportBankStatementCommand command,
+            ISender sender,
+            CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToHttpResult())
+        .WithName("ImportBankStatement")
+        .WithSummary("Import and deduplicate bank statement rows")
         .RequirePermission(FinancePermissions.PaymentsWrite);
 
         group.MapPost("/payments/reconcile", async (

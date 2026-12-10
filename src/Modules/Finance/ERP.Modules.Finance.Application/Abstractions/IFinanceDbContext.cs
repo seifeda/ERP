@@ -12,6 +12,7 @@ public interface IFinanceDbContext
 {
     DbSet<Account> Accounts { get; }
     DbSet<FiscalPeriod> FiscalPeriods { get; }
+    DbSet<PeriodCloseChecklistItem> PeriodCloseChecklistItems { get; }
     DbSet<JournalEntry> JournalEntries { get; }
     DbSet<JournalLine> JournalLines { get; }
     DbSet<Invoice> Invoices { get; }

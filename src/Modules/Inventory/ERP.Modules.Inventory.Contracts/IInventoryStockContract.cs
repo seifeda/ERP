@@ -9,6 +9,7 @@ public interface IInventoryStockContract
         Guid warehouseId,
         decimal quantity,
         string reference,
+        IReadOnlyCollection<string>? serialNumbers = null,
         CancellationToken ct = default);
 
     Task<Result> ReserveStockAsync(
@@ -17,4 +18,10 @@ public interface IInventoryStockContract
         decimal quantity,
         string reference,
         CancellationToken ct = default);
+
+    Task<Result> CreateReservationPickWaveAsync(string reference, Guid warehouseId, CancellationToken ct = default);
+
+    Task<bool> IsReservationPickWavePostedAsync(string reference, Guid warehouseId, CancellationToken ct = default);
+
+    Task<Result> ReleaseReservationsAsync(string reference, Guid warehouseId, CancellationToken ct = default);
 }

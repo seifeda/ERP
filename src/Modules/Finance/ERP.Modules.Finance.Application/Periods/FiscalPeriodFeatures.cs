@@ -17,6 +17,8 @@ public sealed record FiscalPeriodDto(
     DateTimeOffset? ClosedAt,
     string? ClosedBy);
 
+public sealed record PeriodCloseChecklistItemDto(Guid Id, Guid FiscalPeriodId, int SortOrder, string Title, bool IsComplete, DateTimeOffset? CompletedAt, string? CompletedBy);
+
 public sealed record OpenFiscalPeriodCommand(int Year, int Month) : ICommand<FiscalPeriodDto>;
 
 public sealed class OpenFiscalPeriodValidator : AbstractValidator<OpenFiscalPeriodCommand>
@@ -45,6 +47,9 @@ public sealed class OpenFiscalPeriodHandler(
             }
 
             existing.Reopen();
+            var checklist = await db.PeriodCloseChecklistItems.Where(x => x.FiscalPeriodId == existing.Id).ToListAsync(ct);
+            if (checklist.Count == 0) db.PeriodCloseChecklistItems.AddRange(PeriodCloseChecklistItem.CreateDefaults(tenantContext.TenantId, existing.Id));
+            else foreach (var item in checklist) item.ResetForReopen();
             await db.SaveChangesAsync(ct);
             return ToDto(existing);
         }
@@ -56,6 +61,7 @@ public sealed class OpenFiscalPeriodHandler(
         }
 
         db.FiscalPeriods.Add(created.Value);
+        db.PeriodCloseChecklistItems.AddRange(PeriodCloseChecklistItem.CreateDefaults(tenantContext.TenantId, created.Value.Id));
         await db.SaveChangesAsync(ct);
         return ToDto(created.Value);
     }
@@ -91,6 +97,12 @@ public sealed class CloseFiscalPeriodHandler(
             return Error.NotFound("finance.period.not_found", "Fiscal period not found.");
         }
 
+        var checklist = await db.PeriodCloseChecklistItems.Where(x => x.FiscalPeriodId == period.Id).OrderBy(x => x.SortOrder).ToListAsync(ct);
+        if (checklist.Count == 0 || checklist.Any(x => !x.IsComplete))
+        {
+            return Error.Conflict("finance.period.checklist_incomplete", "Complete every period-close checklist item before closing this period.");
+        }
+
         var closeResult = period.Close(clock.UtcNow, currentUser.UserId);
         if (closeResult.IsFailure)
         {
@@ -98,6 +110,35 @@ public sealed class CloseFiscalPeriodHandler(
         }
 
         db.StageIntegrationEvent(new FiscalPeriodClosed(tenantContext.TenantId, period.Id, period.Year, period.Month));
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
+public sealed record GetPeriodCloseChecklistQuery(Guid PeriodId) : IQuery<IReadOnlyList<PeriodCloseChecklistItemDto>>;
+public sealed class GetPeriodCloseChecklistHandler(IFinanceDbContext db) : IRequestHandler<GetPeriodCloseChecklistQuery, Result<IReadOnlyList<PeriodCloseChecklistItemDto>>>
+{
+    public async Task<Result<IReadOnlyList<PeriodCloseChecklistItemDto>>> Handle(GetPeriodCloseChecklistQuery request, CancellationToken ct)
+    {
+        if (!await db.FiscalPeriods.AnyAsync(x => x.Id == request.PeriodId, ct)) return Error.NotFound("finance.period.not_found", "Fiscal period not found.");
+        return await db.PeriodCloseChecklistItems.AsNoTracking().Where(x => x.FiscalPeriodId == request.PeriodId).OrderBy(x => x.SortOrder)
+            .Select(x => new PeriodCloseChecklistItemDto(x.Id, x.FiscalPeriodId, x.SortOrder, x.Title, x.IsComplete, x.CompletedAt, x.CompletedBy)).ToListAsync(ct);
+    }
+}
+
+public sealed record CompletePeriodCloseChecklistItemCommand(Guid ItemId) : ICommand;
+public sealed class CompletePeriodCloseChecklistItemHandler(IFinanceDbContext db, ICurrentUser currentUser, IDateTimeProvider clock)
+    : IRequestHandler<CompletePeriodCloseChecklistItemCommand, Result>
+{
+    public async Task<Result> Handle(CompletePeriodCloseChecklistItemCommand request, CancellationToken ct)
+    {
+        var item = await db.PeriodCloseChecklistItems.FirstOrDefaultAsync(x => x.Id == request.ItemId, ct);
+        if (item is null) return Error.NotFound("finance.period_checklist.not_found", "Checklist item was not found.");
+        var period = await db.FiscalPeriods.FirstOrDefaultAsync(x => x.Id == item.FiscalPeriodId, ct);
+        if (period is null) return Error.NotFound("finance.period.not_found", "Fiscal period not found.");
+        if (period.IsClosed) return Error.Conflict("finance.period_checklist.period_closed", "Reopen the fiscal period before changing its checklist.");
+        var result = item.Complete(clock.UtcNow, currentUser.UserId);
+        if (result.IsFailure) return result;
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }

@@ -9,6 +9,13 @@ public interface IIntegrationEvent
     string EventName { get; }
 }
 
+public sealed record IntegrationEventEnvelope(Guid EventId, Guid TenantId, string Topic, string EventType, string PayloadJson, DateTimeOffset OccurredAt);
+
+public interface IIntegrationEventObserver
+{
+    Task ObserveAsync(IntegrationEventEnvelope integrationEvent, CancellationToken ct = default);
+}
+
 public abstract record IntegrationEvent(Guid TenantId, string Module, string EventName) : IIntegrationEvent
 {
     public Guid EventId { get; init; } = Guid.CreateVersion7();

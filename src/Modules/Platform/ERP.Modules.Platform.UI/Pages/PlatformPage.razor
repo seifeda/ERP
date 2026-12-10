@@ -5,7 +5,7 @@
 
 <PageTitle>Automation & Webhooks — Ledger ERP</PageTitle>
 
-<PageHeader Title="Workflows & webhooks" Description="Event-driven low-code rules and outbound webhook subscriptions.">
+<PageHeader Title="Workflows & webhooks" Description="Create a task automatically when a configured ERP event is published.">
   <Actions>
     <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
       @(_showCreate ? "Cancel" : "Add rule")
@@ -21,8 +21,8 @@
     <div class="erp-form">
       <FieldGrid>
         <FormField Label="Rule name" For="wf-name"><input id="wf-name" class="erp-input" @bind="_name" placeholder="Notify Slack on Low Stock" /></FormField>
-        <FormField Label="Trigger event" For="wf-trig"><input id="wf-trig" class="erp-input mono" @bind="_trigger" placeholder="erp.inventory.stock-level-low" /></FormField>
-        <FormField Label="Action summary" For="wf-act"><input id="wf-act" class="erp-input" @bind="_action" /></FormField>
+        <FormField Label="Trigger event" For="wf-trig"><input id="wf-trig" class="erp-input mono" @bind="_trigger" placeholder="erp.inventory.stock-level-low" /><small>Use an event topic such as erp.inventory.stock-level-low.</small></FormField>
+        <FormField Label="Task title created by trigger" For="wf-act"><input id="wf-act" class="erp-input" @bind="_action" placeholder="Review low stock and raise a purchase request" /></FormField>
       </FieldGrid>
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateWorkflowAsync">Save workflow</Button>
@@ -33,7 +33,7 @@
 }
 
 <Panel Title="Workflow definitions" NoPadding="true">
-  <DataTable TItem="WorkflowDto" Items="_workflows" Loading="_loading" EmptyTitle="No workflows configured" EmptyDescription="Create event-driven rules reacting to Kafka / Outbox events.">
+  <DataTable TItem="WorkflowDto" Items="_workflows" Loading="_loading" EmptyTitle="No workflows configured" EmptyDescription="Create an event rule to automatically create follow-up tasks.">
     <ChildContent>
       <DataColumn TItem="WorkflowDto" Title="Name">@context.Name</DataColumn>
       <DataColumn TItem="WorkflowDto" Title="Trigger"><span class="mono">@context.TriggerEvent</span></DataColumn>
@@ -43,14 +43,42 @@
   </DataTable>
 </Panel>
 
+<Panel Title="Triggered workflow tasks" NoPadding="true">
+  <DataTable TItem="WorkflowExecutionDto" Items="_executions" Loading="_loading" EmptyTitle="No workflow tasks yet" EmptyDescription="A task will appear here when a matching ERP event is published.">
+    <ChildContent>
+      <DataColumn TItem="WorkflowExecutionDto" Title="Task">@context.TaskTitle</DataColumn>
+      <DataColumn TItem="WorkflowExecutionDto" Title="Triggered by"><span class="mono">@context.SourceEvent</span></DataColumn>
+      <DataColumn TItem="WorkflowExecutionDto" Title="Created"><span class="tabular-nums">@context.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+      <DataColumn TItem="WorkflowExecutionDto" Title="Status"><StatusBadge Tone="@(context.Status == WorkflowExecutionStatus.Completed ? "success" : "info")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="WorkflowExecutionDto" Title="Action">
+        @if (context.Status == WorkflowExecutionStatus.Open) { <Button Variant="secondary" IconName="check" OnClick="() => CompleteAsync(context.Id)">Complete</Button> }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
 @code {
   private List<WorkflowDto>? _workflows;
+  private List<WorkflowExecutionDto>? _executions;
   private bool _loading = true, _showCreate, _busy;
   private string? _error;
   private string _name = string.Empty, _trigger = "erp.inventory.stock-level-low", _action = "Send procurement alert";
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
-  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetWorkflowsQuery()); if (r.IsSuccess) _workflows = r.Value.ToList(); _loading = false; }
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var workflows = await Sender.Send(new GetWorkflowsQuery()); if (workflows.IsSuccess) _workflows = workflows.Value.ToList();
+    var executions = await Sender.Send(new GetWorkflowExecutionsQuery()); if (executions.IsSuccess) _executions = executions.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CompleteAsync(Guid id)
+  {
+    var result = await Sender.Send(new CompleteWorkflowExecutionCommand(id));
+    if (result.IsSuccess) { Toasts.Success("Workflow task completed"); await LoadAsync(); }
+    else _error = result.Error.Message;
+  }
 
   private async Task CreateWorkflowAsync()
   {

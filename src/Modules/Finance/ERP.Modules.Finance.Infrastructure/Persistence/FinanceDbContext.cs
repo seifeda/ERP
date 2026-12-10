@@ -20,6 +20,7 @@ public sealed class FinanceDbContext(
 
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
+    public DbSet<PeriodCloseChecklistItem> PeriodCloseChecklistItems => Set<PeriodCloseChecklistItem>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
@@ -46,6 +47,16 @@ public sealed class FinanceDbContext(
             b.HasKey(x => x.Id);
             b.Property(x => x.ClosedBy).HasMaxLength(120);
             b.HasIndex(x => new { x.TenantId, x.Year, x.Month }).IsUnique();
+        });
+
+        modelBuilder.Entity<PeriodCloseChecklistItem>(b =>
+        {
+            b.ToTable("period_close_checklist_items");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+            b.Property(x => x.CompletedBy).HasMaxLength(200);
+            b.HasOne<FiscalPeriod>().WithMany().HasForeignKey(x => x.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.TenantId, x.FiscalPeriodId, x.SortOrder }).IsUnique();
         });
 
         modelBuilder.Entity<JournalEntry>(b =>

@@ -1,0 +1,37 @@
+@page "/inventory/lots"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>Lot traceability — Ledger ERP</PageTitle>
+<PageHeader Title="Lot traceability" Description="Review lot balances, expiration dates, reservations, and available quantities.">
+  <Actions><Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button></Actions>
+</PageHeader>
+
+<Panel NoPadding="true">
+  <DataTable TItem="StockLotBalanceDto" Items="_lots" Loading="_loading" EmptyTitle="No tracked lots" EmptyDescription="Add a lot number when receiving stock to see it here.">
+    <ChildContent>
+      <DataColumn TItem="StockLotBalanceDto" Title="SKU" SortBy="x => x.Sku"><span class="mono">@context.Sku</span></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Item">@context.ItemName</DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Warehouse / bin"><span class="mono">@context.WarehouseCode / @context.BinCode</span></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Lot"><span class="mono">@context.LotNumber</span></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Expires"><span class="tabular-nums">@(context.ExpirationDate?.ToString("yyyy-MM-dd") ?? "No expiry")</span></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Status"><StatusBadge Tone="@(context.IsExpired ? "danger" : "success")" Label="@(context.IsExpired ? "Expired" : "Usable")" /></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="On hand" Numeric="true"><Amount Value="@context.QtyOnHand" /></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Reserved" Numeric="true"><Amount Value="@context.QtyReserved" /></DataColumn>
+      <DataColumn TItem="StockLotBalanceDto" Title="Available" Numeric="true"><Amount Value="@context.QtyAvailable" /></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<StockLotBalanceDto>? _lots;
+  private bool _loading = true;
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var result = await Sender.Send(new GetStockLotTraceabilityQuery());
+    if (result.IsSuccess) _lots = result.Value.ToList();
+    _loading = false;
+  }
+}

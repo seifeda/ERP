@@ -43,6 +43,25 @@
   </Panel>
 }
 
+@if (_completing is not null)
+{
+  <Panel Title="@($"Complete production — {_completing.OrderNumber}")">
+    <div class="erp-form">
+      <p>Completed quantity: <strong>@_completing.TargetQty.ToString("N0")</strong> units will be received into <span class="mono">@_warehouses.FirstOrDefault(x => x.Id == _completing.WarehouseId)?.Code</span>.</p>
+      @if (IsCompletingSerialTracked)
+      {
+        <FormField Label="Finished goods serials (one per unit; comma or newline separated)" For="mo-serials">
+          <textarea id="mo-serials" class="erp-input mono" rows="4" @bind="_completionSerials" placeholder="SN-1001&#10;SN-1002"></textarea>
+        </FormField>
+      }
+      <div style="display:flex;gap:var(--space-2)">
+        <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CompleteCurrentAsync">Complete and receive</Button>
+        <Button Variant="secondary" OnClick="CancelComplete">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
 <Panel NoPadding="true">
   <DataTable TItem="ProductionOrderDto" Items="_orders" Loading="_loading" EmptyTitle="No production orders" EmptyDescription="Plan a production order from an active BOM.">
     <ChildContent>
@@ -59,7 +78,7 @@
         }
         else if (context.Status == ProductionOrderStatus.Released)
         {
-          <Button Variant="primary" Size="sm" OnClick="() => CompleteAsync(context)">Complete</Button>
+          <Button Variant="primary" Size="sm" OnClick="() => StartComplete(context)">Complete</Button>
         }
       </DataColumn>
     </ChildContent>
@@ -70,10 +89,16 @@
   private List<ProductionOrderDto>? _orders;
   private List<BomDto> _boms = [];
   private List<WarehouseDto> _warehouses = [];
+  private List<StockItemDto> _items = [];
+  private ProductionOrderDto? _completing;
+  private string _completionSerials = string.Empty;
   private bool _loading = true, _showCreate, _busy;
   private string? _error;
   private Guid _bomId, _warehouseId;
   private decimal _targetQty = 10m;
+  private bool IsCompletingSerialTracked => _completing is not null
+    && _boms.FirstOrDefault(x => x.Id == _completing.BomId) is { } bom
+    && _items.FirstOrDefault(x => x.Id == bom.ProductStockItemId)?.IsSerialTracked == true;
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
   private async Task LoadAsync()
@@ -82,10 +107,12 @@
     var oTask = Sender.Send(new GetProductionOrdersQuery());
     var bTask = Sender.Send(new GetBomsQuery());
     var wTask = Sender.Send(new GetWarehousesQuery());
-    await Task.WhenAll(oTask, bTask, wTask);
+    var iTask = Sender.Send(new GetStockOverviewQuery());
+    await Task.WhenAll(oTask, bTask, wTask, iTask);
     if (oTask.Result.IsSuccess) _orders = oTask.Result.Value.ToList();
     if (bTask.Result.IsSuccess) _boms = bTask.Result.Value.ToList();
     if (wTask.Result.IsSuccess) _warehouses = wTask.Result.Value.ToList();
+    if (iTask.Result.IsSuccess) _items = iTask.Result.Value.ToList();
     _loading = false;
   }
 
@@ -104,10 +131,30 @@
     if (r.IsSuccess) { Toasts.Success("Order released"); await LoadAsync(); } else _error = r.Error.Message;
   }
 
-  private async Task CompleteAsync(ProductionOrderDto o)
+  private void StartComplete(ProductionOrderDto order)
   {
-    var r = await Sender.Send(new CompleteProductionOrderCommand(o.Id, o.TargetQty, 0m));
-    if (r.IsSuccess) { Toasts.Success("Production completed", $"{o.TargetQty:N0} units received into inventory"); await LoadAsync(); } else _error = r.Error.Message;
+    _completing = order;
+    _completionSerials = string.Empty;
+    _error = null;
+  }
+
+  private void CancelComplete()
+  {
+    _completing = null;
+    _completionSerials = string.Empty;
+  }
+
+  private async Task CompleteCurrentAsync()
+  {
+    if (_completing is null) return;
+    var order = _completing;
+    var serials = _completionSerials.Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    _busy = true;
+    _error = null;
+    var r = await Sender.Send(new CompleteProductionOrderCommand(order.Id, order.TargetQty, 0m, IsCompletingSerialTracked ? serials : null));
+    if (r.IsSuccess) { Toasts.Success("Production completed", $"{order.TargetQty:N0} units received into inventory"); CancelComplete(); await LoadAsync(); }
+    else _error = r.Error.Message;
+    _busy = false;
   }
 
   private static string Tone(ProductionOrderStatus s) => s switch

@@ -53,6 +53,8 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IRequestHandler<OpenFiscalPeriodCommand, Result<FiscalPeriodDto>>, OpenFiscalPeriodHandler>();
         services.AddScoped<IRequestHandler<CloseFiscalPeriodCommand, Result>, CloseFiscalPeriodHandler>();
         services.AddScoped<IRequestHandler<GetFiscalPeriodsQuery, Result<IReadOnlyList<FiscalPeriodDto>>>, GetFiscalPeriodsHandler>();
+        services.AddScoped<IRequestHandler<GetPeriodCloseChecklistQuery, Result<IReadOnlyList<PeriodCloseChecklistItemDto>>>, GetPeriodCloseChecklistHandler>();
+        services.AddScoped<IRequestHandler<CompletePeriodCloseChecklistItemCommand, Result>, CompletePeriodCloseChecklistItemHandler>();
 
         services.AddScoped<IRequestHandler<CreateJournalEntryCommand, Result<JournalEntryDto>>, CreateJournalEntryHandler>();
         services.AddScoped<IRequestHandler<PostJournalEntryCommand, Result>, PostJournalEntryHandler>();
@@ -68,6 +70,7 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IRequestHandler<GetInvoicesQuery, Result<IReadOnlyList<InvoiceDto>>>, GetInvoicesHandler>();
 
         services.AddScoped<IRequestHandler<AddBankStatementLineCommand, Result<BankStatementLineDto>>, AddBankStatementLineHandler>();
+        services.AddScoped<IRequestHandler<ImportBankStatementCommand, Result<BankStatementImportResultDto>>, ImportBankStatementHandler>();
         services.AddScoped<IRequestHandler<ReconcilePaymentCommand, Result>, ReconcilePaymentHandler>();
         services.AddScoped<IRequestHandler<GetBankReconciliationBoardQuery, Result<BankReconciliationBoardDto>>, GetBankReconciliationBoardHandler>();
     }

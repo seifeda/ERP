@@ -139,7 +139,7 @@ public sealed class ReleaseProductionOrderHandler(
     }
 }
 
-public sealed record CompleteProductionOrderCommand(Guid ProductionOrderId, decimal CompletedQty, decimal ScrapQty = 0m) : ICommand;
+public sealed record CompleteProductionOrderCommand(Guid ProductionOrderId, decimal CompletedQty, decimal ScrapQty = 0m, IReadOnlyCollection<string>? SerialNumbers = null) : ICommand;
 
 public sealed class CompleteProductionOrderHandler(
     IManufacturingDbContext db,
@@ -158,7 +158,7 @@ public sealed class CompleteProductionOrderHandler(
         var res = order.Complete(request.CompletedQty, request.ScrapQty, clock.UtcNow);
         if (res.IsFailure) return res;
 
-        var receiveRes = await inventory.ReceiveStockAsync(bom.ProductStockItemId, order.WarehouseId, order.CompletedQty, order.OrderNumber, ct);
+        var receiveRes = await inventory.ReceiveStockAsync(bom.ProductStockItemId, order.WarehouseId, order.CompletedQty, order.OrderNumber, request.SerialNumbers, ct);
         if (receiveRes.IsFailure) return receiveRes;
 
         db.StageIntegrationEvent(new ProductionCompleted(tenantContext.TenantId, order.Id, order.OrderNumber, bom.ProductStockItemId, order.CompletedQty, order.ScrapQty));

@@ -1,0 +1,76 @@
+@page "/inventory/serials"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Serial tracking — Ledger ERP</PageTitle>
+<PageHeader Title="Serial tracking" Description="Search serialized stock and review its current status, warehouse, and receipt or issue reference.">
+  <Actions><Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button></Actions>
+</PageHeader>
+
+@if (_selected is not null)
+{
+  <Panel Title="@($"Assign RFID tag to {_selected.SerialNumber}")">
+    <div class="erp-form">
+      <FormField Label="RFID EPC" For="rfid-epc"><input id="rfid-epc" class="erp-input mono" @bind="_epc" placeholder="Scan EPC tag" /></FormField>
+      @if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Assignment failed">@_error</Banner> }
+      <div style="display:flex;gap:var(--space-2)">
+        <Button Variant="primary" Loading="_busy" OnClick="AssignAsync">Save tag</Button>
+        <Button Variant="secondary" OnClick="CancelAssign">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<div style="display:flex;gap:var(--space-2);max-width:680px;margin-bottom:var(--space-3)">
+  <input class="erp-input mono" @bind="_search" @bind:event="oninput" @onkeydown="SearchOnEnter" placeholder="Search serial number, RFID EPC, or transaction reference" aria-label="Search serial number, EPC, or reference" />
+  <Button Variant="secondary" IconName="search" OnClick="LoadAsync">Search</Button>
+</div>
+
+<Panel NoPadding="true">
+  <DataTable TItem="StockSerialDto" Items="_serials" Loading="_loading" EmptyTitle="No serials recorded" EmptyDescription="Mark a stock item as serial tracked, then enter its serials when receiving units.">
+    <ChildContent>
+      <DataColumn TItem="StockSerialDto" Title="Serial" SortBy="x => x.SerialNumber"><span class="mono">@context.SerialNumber</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="RFID EPC"><span class="mono">@(context.RfidEpc ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="SKU" SortBy="x => x.Sku"><span class="mono">@context.Sku</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Item">@context.ItemName</DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Warehouse / bin"><span class="mono">@context.WarehouseCode / @context.BinCode</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Lot"><span class="mono">@(context.LotNumber ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Status"><StatusBadge Tone="@(context.Status == StockSerialStatus.Available ? "success" : context.Status == StockSerialStatus.Reserved ? "warning" : "neutral")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Reserved for"><span class="mono">@(context.ReservationReference ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Received"><span class="mono">@context.ReceivedReference</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Issued"><span class="mono">@(context.IssuedReference ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockSerialDto" Title="Tag"><Button Variant="secondary" Size="sm" OnClick="() => StartAssign(context)">Assign / update</Button></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<StockSerialDto>? _serials;
+  private string _search = string.Empty;
+  private bool _loading = true;
+  private StockSerialDto? _selected;
+  private string _epc = string.Empty;
+  private string? _error;
+  private bool _busy;
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task SearchOnEnter(KeyboardEventArgs args) { if (args.Key == "Enter") await LoadAsync(); }
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var result = await Sender.Send(new GetStockSerialsQuery(_search));
+    if (result.IsSuccess) _serials = result.Value.ToList();
+    _loading = false;
+  }
+  private void StartAssign(StockSerialDto serial) { _selected = serial; _epc = serial.RfidEpc ?? string.Empty; _error = null; }
+  private void CancelAssign() { _selected = null; _epc = string.Empty; _error = null; }
+  private async Task AssignAsync()
+  {
+    if (_selected is null) return;
+    _busy = true; _error = null;
+    var result = await Sender.Send(new AssignStockSerialRfidEpcCommand(_selected.Id, _epc));
+    if (result.IsSuccess) { Toasts.Success("RFID EPC assigned", _epc.Trim().ToUpperInvariant()); _selected = null; _epc = string.Empty; await LoadAsync(); }
+    else _error = result.Error.Message;
+    _busy = false;
+  }
+}

@@ -29,7 +29,13 @@ public sealed class InventoryModule : IModule
         [
             new("Stock & items", "/inventory/stock", InventoryPermissions.StockRead),
             new("Warehouses", "/inventory/warehouses", InventoryPermissions.WarehousesRead),
-            new("Stock movements", "/inventory/movements", InventoryPermissions.StockRead)
+            new("Stock movements", "/inventory/movements", InventoryPermissions.StockRead),
+            new("Lot traceability", "/inventory/lots", InventoryPermissions.StockRead),
+            new("Cycle counts", "/inventory/cycle-counts", InventoryPermissions.StockRead),
+            new("Replenishment", "/inventory/replenishment", InventoryPermissions.StockRead),
+            new("Serial tracking", "/inventory/serials", InventoryPermissions.StockRead),
+            new("RFID lookup", "/inventory/rfid", InventoryPermissions.StockRead),
+            new("Directed picking", "/inventory/picking", InventoryPermissions.StockRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -45,7 +51,23 @@ public sealed class InventoryModule : IModule
         services.AddScoped<IRequestHandler<CreateStockItemCommand, Result<StockItemDto>>, CreateStockItemHandler>();
         services.AddScoped<IRequestHandler<AdjustStockCommand, Result>, AdjustStockHandler>();
         services.AddScoped<IRequestHandler<GetStockOverviewQuery, Result<IReadOnlyList<StockItemDto>>>, GetStockOverviewHandler>();
+        services.AddScoped<IRequestHandler<GetStockReplenishmentQuery, Result<IReadOnlyList<StockReplenishmentDto>>>, GetStockReplenishmentHandler>();
         services.AddScoped<IRequestHandler<GetStockMovementsQuery, Result<IReadOnlyList<StockMovementDto>>>, GetStockMovementsHandler>();
+        services.AddScoped<IRequestHandler<GetStockLotTraceabilityQuery, Result<IReadOnlyList<StockLotBalanceDto>>>, GetStockLotTraceabilityHandler>();
+        services.AddScoped<IRequestHandler<GetStockSerialsQuery, Result<IReadOnlyList<StockSerialDto>>>, GetStockSerialsHandler>();
+        services.AddScoped<IRequestHandler<AssignStockSerialRfidEpcCommand, Result>, AssignStockSerialRfidEpcHandler>();
+        services.AddScoped<IRequestHandler<CreateCycleCountCommand, Result<CycleCountSummaryDto>>, CreateCycleCountHandler>();
+        services.AddScoped<IRequestHandler<GetCycleCountsQuery, Result<IReadOnlyList<CycleCountSummaryDto>>>, GetCycleCountsHandler>();
+        services.AddScoped<IRequestHandler<GetCycleCountDetailsQuery, Result<CycleCountDetailsDto>>, GetCycleCountDetailsHandler>();
+        services.AddScoped<IRequestHandler<RecordCycleCountLineCommand, Result>, RecordCycleCountLineHandler>();
+        services.AddScoped<IRequestHandler<RefreshCycleCountCommand, Result>, RefreshCycleCountHandler>();
+        services.AddScoped<IRequestHandler<PostCycleCountCommand, Result>, PostCycleCountHandler>();
+        services.AddScoped<IRequestHandler<CreatePickWaveCommand, Result<PickWaveDetailsDto>>, CreatePickWaveHandler>();
+        services.AddScoped<IRequestHandler<CreateReservationPickWaveCommand, Result>, CreateReservationPickWaveHandler>();
+        services.AddScoped<IRequestHandler<GetPickWavesQuery, Result<IReadOnlyList<PickWaveSummaryDto>>>, GetPickWavesHandler>();
+        services.AddScoped<IRequestHandler<GetPickWaveDetailsQuery, Result<PickWaveDetailsDto>>, GetPickWaveDetailsHandler>();
+        services.AddScoped<IRequestHandler<RecordPickLineCommand, Result>, RecordPickLineHandler>();
+        services.AddScoped<IRequestHandler<PostPickWaveCommand, Result>, PostPickWaveHandler>();
 
         services.AddScoped<IInventoryStockContract, InventoryStockContractService>();
     }

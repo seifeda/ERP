@@ -43,9 +43,9 @@ public static class ManufacturingEndpoints
             .RequirePermission(ManufacturingPermissions.OrdersWrite);
 
         group.MapPost("/orders/{id:guid}/complete", async (Guid id, CompleteOrderRequest body, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new CompleteProductionOrderCommand(id, body.CompletedQty, body.ScrapQty), ct)).ToHttpResult())
+            (await sender.Send(new CompleteProductionOrderCommand(id, body.CompletedQty, body.ScrapQty, body.SerialNumbers), ct)).ToHttpResult())
             .RequirePermission(ManufacturingPermissions.OrdersWrite);
     }
 }
 
-public sealed record CompleteOrderRequest(decimal CompletedQty, decimal ScrapQty = 0m);
+public sealed record CompleteOrderRequest(decimal CompletedQty, decimal ScrapQty = 0m, string[]? SerialNumbers = null);

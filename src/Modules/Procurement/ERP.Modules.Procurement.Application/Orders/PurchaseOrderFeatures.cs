@@ -150,7 +150,8 @@ public sealed record ReceiveGoodsCommand(
     Guid PurchaseOrderId,
     Guid WarehouseId,
     Guid StockItemId,
-    decimal Quantity) : ICommand<GoodsReceiptDto>;
+    decimal Quantity,
+    IReadOnlyCollection<string>? SerialNumbers = null) : ICommand<GoodsReceiptDto>;
 
 public sealed class ReceiveGoodsValidator : AbstractValidator<ReceiveGoodsCommand>
 {
@@ -160,6 +161,7 @@ public sealed class ReceiveGoodsValidator : AbstractValidator<ReceiveGoodsComman
         RuleFor(x => x.WarehouseId).NotEmpty();
         RuleFor(x => x.StockItemId).NotEmpty();
         RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.SerialNumbers).Must(x => x is null || x.Count <= 500).WithMessage("A receipt can include at most 500 serial numbers.");
     }
 }
 
@@ -192,7 +194,7 @@ public sealed class ReceiveGoodsHandler(
         var count = await db.GoodsReceipts.CountAsync(ct);
         var grNumber = $"GR-{clock.TodayUtc:yyyyMM}-{count + 1:D4}";
 
-        var stockRes = await inventory.ReceiveStockAsync(request.StockItemId, request.WarehouseId, request.Quantity, grNumber, ct);
+        var stockRes = await inventory.ReceiveStockAsync(request.StockItemId, request.WarehouseId, request.Quantity, grNumber, request.SerialNumbers, ct);
         if (stockRes.IsFailure)
         {
             return stockRes.Error;

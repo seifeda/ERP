@@ -10,11 +10,13 @@ public interface IPlatformDbContext
 {
     DbSet<WorkflowDefinition> Workflows { get; }
     DbSet<WebhookSubscription> Webhooks { get; }
+    DbSet<WorkflowExecution> WorkflowExecutions { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 
 public sealed record WorkflowDto(Guid Id, string Name, string TriggerEvent, string ActionSummary, bool IsActive);
 public sealed record WebhookDto(Guid Id, string EventType, string TargetUrl, bool IsActive);
+public sealed record WorkflowExecutionDto(Guid Id, Guid WorkflowId, Guid SourceEventId, string SourceEvent, string TaskTitle, WorkflowExecutionStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt);
 
 public sealed record CreateWorkflowCommand(string Name, string TriggerEvent, string ActionSummary) : ICommand<WorkflowDto>;
 public sealed class CreateWorkflowHandler(IPlatformDbContext db, ITenantContext tenantContext) : IRequestHandler<CreateWorkflowCommand, Result<WorkflowDto>>
@@ -56,4 +58,26 @@ public sealed class GetWebhooksHandler(IPlatformDbContext db) : IRequestHandler<
 {
     public async Task<Result<IReadOnlyList<WebhookDto>>> Handle(GetWebhooksQuery request, CancellationToken ct) =>
         await db.Webhooks.AsNoTracking().Select(s => new WebhookDto(s.Id, s.EventType, s.TargetUrl, s.IsActive)).ToListAsync(ct);
+}
+
+public sealed record GetWorkflowExecutionsQuery : IQuery<IReadOnlyList<WorkflowExecutionDto>>;
+public sealed class GetWorkflowExecutionsHandler(IPlatformDbContext db) : IRequestHandler<GetWorkflowExecutionsQuery, Result<IReadOnlyList<WorkflowExecutionDto>>>
+{
+    public async Task<Result<IReadOnlyList<WorkflowExecutionDto>>> Handle(GetWorkflowExecutionsQuery request, CancellationToken ct) =>
+        await db.WorkflowExecutions.AsNoTracking().OrderByDescending(x => x.CreatedAt)
+            .Take(100).Select(x => new WorkflowExecutionDto(x.Id, x.WorkflowId, x.SourceEventId, x.SourceEvent, x.TaskTitle, x.Status, x.CreatedAt, x.CompletedAt)).ToListAsync(ct);
+}
+
+public sealed record CompleteWorkflowExecutionCommand(Guid Id) : ICommand;
+public sealed class CompleteWorkflowExecutionHandler(IPlatformDbContext db, IDateTimeProvider clock) : IRequestHandler<CompleteWorkflowExecutionCommand, Result>
+{
+    public async Task<Result> Handle(CompleteWorkflowExecutionCommand request, CancellationToken ct)
+    {
+        var task = await db.WorkflowExecutions.FirstOrDefaultAsync(x => x.Id == request.Id, ct);
+        if (task is null) return Error.NotFound("platform.workflow_execution.not_found", "Workflow task was not found.");
+        var result = task.Complete(clock.UtcNow);
+        if (result.IsFailure) return result;
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
 }

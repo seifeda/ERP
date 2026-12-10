@@ -11,6 +11,12 @@ public interface IInventoryDbContext
     DbSet<StockItem> StockItems { get; }
     DbSet<StockBalance> StockBalances { get; }
     DbSet<StockMovement> StockMovements { get; }
+    DbSet<StockSerial> StockSerials { get; }
+    DbSet<StockReservation> StockReservations { get; }
+    DbSet<CycleCount> CycleCounts { get; }
+    DbSet<CycleCountLine> CycleCountLines { get; }
+    DbSet<PickWave> PickWaves { get; }
+    DbSet<PickWaveLine> PickWaveLines { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

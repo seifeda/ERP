@@ -1,0 +1,49 @@
+@page "/inventory/rfid"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>RFID lookup — Ledger ERP</PageTitle>
+<PageHeader Title="RFID lookup" Description="Scan an EPC tag to locate its serialized stock unit and current inventory status.">
+  <Actions><Button Variant="secondary" IconName="refresh" OnClick="LookupAsync">Lookup</Button></Actions>
+</PageHeader>
+
+<div style="display:flex;gap:var(--space-2);max-width:680px;margin-bottom:var(--space-3)">
+  <input class="erp-input mono" @bind="_epc" @bind:event="oninput" @onkeydown="SearchOnEnter" placeholder="Scan or enter RFID EPC, then press Enter" aria-label="Scan an RFID EPC" />
+  <Button Variant="primary" IconName="search" OnClick="LookupAsync">Find tag</Button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Lookup failed">@_error</Banner> }
+@if (_searched && _results is { Count: 0 }) { <Banner Tone="warning" Title="Tag not found">This EPC is not assigned to a serialized stock unit. Assign it on Inventory → Serial tracking.</Banner> }
+
+@if (_results is { Count: > 0 })
+{
+  <Panel Title="RFID match" NoPadding="true">
+    <DataTable TItem="StockSerialDto" Items="_results">
+      <ChildContent>
+        <DataColumn TItem="StockSerialDto" Title="EPC"><span class="mono">@context.RfidEpc</span></DataColumn>
+        <DataColumn TItem="StockSerialDto" Title="Serial"><span class="mono">@context.SerialNumber</span></DataColumn>
+        <DataColumn TItem="StockSerialDto" Title="SKU"><span class="mono">@context.Sku</span></DataColumn>
+        <DataColumn TItem="StockSerialDto" Title="Item">@context.ItemName</DataColumn>
+        <DataColumn TItem="StockSerialDto" Title="Warehouse / bin"><span class="mono">@context.WarehouseCode / @context.BinCode</span></DataColumn>
+        <DataColumn TItem="StockSerialDto" Title="Status"><StatusBadge Tone="@(context.Status == StockSerialStatus.Available ? "success" : context.Status == StockSerialStatus.Reserved ? "warning" : "neutral")" Label="@context.Status.ToString()" /></DataColumn>
+        <DataColumn TItem="StockSerialDto" Title="Reference"><span class="mono">@(context.IssuedReference ?? context.ReservationReference ?? context.ReceivedReference)</span></DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+}
+
+@code {
+  private string _epc = string.Empty;
+  private bool _searched;
+  private string? _error;
+  private List<StockSerialDto>? _results;
+  private async Task SearchOnEnter(KeyboardEventArgs args) { if (args.Key == "Enter") await LookupAsync(); }
+  private async Task LookupAsync()
+  {
+    if (string.IsNullOrWhiteSpace(_epc)) return;
+    _searched = true; _error = null;
+    var result = await Sender.Send(new GetStockSerialsQuery(_epc.Trim().ToUpperInvariant()));
+    if (result.IsSuccess) _results = result.Value.Where(x => string.Equals(x.RfidEpc, _epc.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    else { _error = result.Error.Message; _results = null; }
+  }
+}

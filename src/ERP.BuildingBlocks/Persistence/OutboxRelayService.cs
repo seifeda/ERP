@@ -78,6 +78,12 @@ public sealed partial class OutboxRelayService(
             {
                 try
                 {
+                    var envelope = new IntegrationEventEnvelope(message.Id, message.TenantId, message.Topic, message.EventType, message.PayloadJson, message.OccurredAt);
+                    foreach (var observer in scope.ServiceProvider.GetServices<IIntegrationEventObserver>())
+                    {
+                        await observer.ObserveAsync(envelope, ct);
+                    }
+
                     await eventBus.PublishRawAsync(
                         message.Topic,
                         message.TenantId.ToString(),
