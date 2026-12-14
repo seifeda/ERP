@@ -227,6 +227,30 @@ public static class HrEndpoints
         group.MapPost("/payroll/run", async (RunPayrollCommand command, ISender sender, CancellationToken ct) =>
             (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/payroll/runs/{dto.Id}"))
             .RequirePermission(HrPermissions.PayrollRun);
+
+        group.MapGet("/performance", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetPerformanceReviewsQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeesRead);
+        group.MapPost("/performance", async (RecordPerformanceReviewCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/performance/{dto.Id}"))
+            .RequirePermission(HrPermissions.EmployeesWrite);
+
+        group.MapGet("/training", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetTrainingEnrollmentsQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeesRead);
+        group.MapPost("/training", async (EnrollTrainingCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/training/{dto.Id}"))
+            .RequirePermission(HrPermissions.EmployeesWrite);
+        group.MapPost("/training/{id:guid}/complete", async (Guid id, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new CompleteTrainingCommand(id), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeesWrite);
+
+        group.MapGet("/benefits", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetBenefitEnrollmentsQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeesRead);
+        group.MapPost("/benefits", async (EnrollBenefitCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/benefits/{dto.Id}"))
+            .RequirePermission(HrPermissions.EmployeesWrite);
     }
 }
 

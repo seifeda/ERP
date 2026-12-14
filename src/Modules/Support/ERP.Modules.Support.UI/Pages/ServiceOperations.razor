@@ -1,0 +1,140 @@
+@page "/support/service"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>KB, Warranties & Field Service — Ledger ERP</PageTitle>
+
+<PageHeader Title="Knowledge base, warranties & field service"
+            Description="Publish troubleshooting articles, track product warranty coverage, and schedule on-site technician dispatches." />
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Action failed">@_error</Banner> }
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Knowledge base">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Title" For="kb-t"><input id="kb-t" class="erp-input" @bind="_kbTitle" placeholder="Resetting inverter fault E04" /></FormField>
+        <FormField Label="Category" For="kb-c"><input id="kb-c" class="erp-input" @bind="_kbCat" placeholder="Hardware" /></FormField>
+        <FormField Label="Article body" For="kb-b"><input id="kb-b" class="erp-input" @bind="_kbBody" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="AddKbAsync">Publish article</Button></div>
+    </div>
+    <DataTable TItem="KnowledgeArticleDto" Items="_articles" Loading="_loading" EmptyTitle="No KB articles" EmptyDescription="Publish self-service guides for customers and agents.">
+      <ChildContent>
+        <DataColumn TItem="KnowledgeArticleDto" Title="Code"><span class="mono">@context.Code</span></DataColumn>
+        <DataColumn TItem="KnowledgeArticleDto" Title="Title">@context.Title</DataColumn>
+        <DataColumn TItem="KnowledgeArticleDto" Title="Category">@context.Category</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Product warranties">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Serial #" For="w-sn"><input id="w-sn" class="erp-input mono" @bind="_wSerial" /></FormField>
+        <FormField Label="Customer" For="w-c"><input id="w-c" class="erp-input" @bind="_wCustomer" /></FormField>
+        <FormField Label="Product" For="w-p"><input id="w-p" class="erp-input" @bind="_wProduct" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="AddWarrantyAsync">Register 1-year warranty</Button></div>
+    </div>
+    <DataTable TItem="WarrantyDto" Items="_warranties" Loading="_loading" EmptyTitle="No warranties" EmptyDescription="Register product serials to verify warranty coverage.">
+      <ChildContent>
+        <DataColumn TItem="WarrantyDto" Title="Serial #"><span class="mono">@context.SerialNumber</span></DataColumn>
+        <DataColumn TItem="WarrantyDto" Title="Customer">@context.CustomerName</DataColumn>
+        <DataColumn TItem="WarrantyDto" Title="Product">@context.ProductName</DataColumn>
+        <DataColumn TItem="WarrantyDto" Title="Coverage">
+          <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? $"Active until {context.EndDate:yyyy-MM-dd}" : "Expired")" />
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Field service dispatch">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Customer" For="fs-c"><input id="fs-c" class="erp-input" @bind="_fsCustomer" /></FormField>
+        <FormField Label="Technician" For="fs-t"><input id="fs-t" class="erp-input" @bind="_fsTech" /></FormField>
+        <FormField Label="Site address" For="fs-a"><input id="fs-a" class="erp-input" @bind="_fsAddr" /></FormField>
+        <FormField Label="Scheduled date" For="fs-d"><input id="fs-d" type="date" class="erp-input" @bind="_fsDate" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="AddDispatchAsync">Schedule dispatch</Button></div>
+    </div>
+    <DataTable TItem="FieldServiceDispatchDto" Items="_dispatches" Loading="_loading" EmptyTitle="No field dispatches" EmptyDescription="Schedule technicians for on-site installations or repairs.">
+      <ChildContent>
+        <DataColumn TItem="FieldServiceDispatchDto" Title="Dispatch #"><span class="mono">@context.DispatchNumber</span></DataColumn>
+        <DataColumn TItem="FieldServiceDispatchDto" Title="Customer">@context.CustomerName</DataColumn>
+        <DataColumn TItem="FieldServiceDispatchDto" Title="Technician">@context.TechnicianName</DataColumn>
+        <DataColumn TItem="FieldServiceDispatchDto" Title="Date">@context.ScheduledDate.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="FieldServiceDispatchDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == FieldServiceStatus.Completed ? "success" : "info")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="FieldServiceDispatchDto" Title="Action">
+          @if (context.Status == FieldServiceStatus.Scheduled)
+          {
+            <Button Variant="secondary" Size="sm" OnClick="() => CompleteDispatchAsync(context.Id)">Complete</Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<KnowledgeArticleDto>? _articles;
+  private List<WarrantyDto>? _warranties;
+  private List<FieldServiceDispatchDto>? _dispatches;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _kbTitle = string.Empty, _kbCat = "General", _kbBody = string.Empty;
+  private string _wSerial = string.Empty, _wCustomer = string.Empty, _wProduct = string.Empty;
+  private string _fsCustomer = string.Empty, _fsTech = string.Empty, _fsAddr = string.Empty;
+  private DateOnly _fsDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var a = await Sender.Send(new GetKnowledgeArticlesQuery()); if (a.IsSuccess) _articles = a.Value.ToList();
+    var w = await Sender.Send(new GetWarrantiesQuery()); if (w.IsSuccess) _warranties = w.Value.ToList();
+    var d = await Sender.Send(new GetFieldServiceDispatchesQuery()); if (d.IsSuccess) _dispatches = d.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task AddKbAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateKnowledgeArticleCommand(_kbTitle, _kbCat, _kbBody));
+    if (res.IsSuccess) { Toasts.Success("Article published", res.Value.Code); _kbTitle = _kbBody = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task AddWarrantyAsync()
+  {
+    _saving = true; _error = null;
+    var today = DateOnly.FromDateTime(DateTime.UtcNow);
+    var res = await Sender.Send(new RegisterWarrantyCommand(_wSerial, _wCustomer, _wProduct, today, today.AddYears(1)));
+    if (res.IsSuccess) { Toasts.Success("Warranty registered", res.Value.SerialNumber); _wSerial = _wCustomer = _wProduct = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task AddDispatchAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new ScheduleFieldServiceCommand(null, _fsCustomer, _fsTech, _fsAddr, _fsDate));
+    if (res.IsSuccess) { Toasts.Success("Dispatch scheduled", res.Value.DispatchNumber); _fsCustomer = _fsTech = _fsAddr = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task CompleteDispatchAsync(Guid id)
+  {
+    var res = await Sender.Send(new CompleteFieldServiceCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Dispatch completed"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+}

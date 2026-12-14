@@ -33,6 +33,7 @@ public sealed class HrModule : IModule
             new("Attendance & shifts", "/hr/attendance", HrPermissions.AttendancePolicyWrite),
             new("My attendance", "/self-service/attendance", HrPermissions.AttendanceSelf),
             new("Recruitment", "/hr/recruitment", HrPermissions.RecruitmentRead),
+            new("Talent & benefits", "/hr/talent", HrPermissions.EmployeesRead),
             new("Payroll runs", "/hr/payroll", HrPermissions.PayrollRun)
         ]);
 
@@ -109,6 +110,13 @@ public sealed class HrModule : IModule
         services.AddScoped<IRequestHandler<RegisterEmployeeDocumentCommand, Result>, RegisterEmployeeDocumentHandler>();
         services.AddScoped<IRequestHandler<AddEmployeeContractCommand, Result>, AddEmployeeContractHandler>();
         services.AddScoped<IRequestHandler<AddDisciplinaryActionCommand, Result>, AddDisciplinaryActionHandler>();
+        services.AddScoped<IRequestHandler<RecordPerformanceReviewCommand, Result<PerformanceReviewDto>>, RecordPerformanceReviewHandler>();
+        services.AddScoped<IRequestHandler<GetPerformanceReviewsQuery, Result<IReadOnlyList<PerformanceReviewDto>>>, GetPerformanceReviewsHandler>();
+        services.AddScoped<IRequestHandler<EnrollTrainingCommand, Result<TrainingEnrollmentDto>>, EnrollTrainingHandler>();
+        services.AddScoped<IRequestHandler<CompleteTrainingCommand, Result>, CompleteTrainingHandler>();
+        services.AddScoped<IRequestHandler<GetTrainingEnrollmentsQuery, Result<IReadOnlyList<TrainingEnrollmentDto>>>, GetTrainingEnrollmentsHandler>();
+        services.AddScoped<IRequestHandler<EnrollBenefitCommand, Result<BenefitEnrollmentDto>>, EnrollBenefitHandler>();
+        services.AddScoped<IRequestHandler<GetBenefitEnrollmentsQuery, Result<IReadOnlyList<BenefitEnrollmentDto>>>, GetBenefitEnrollmentsHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

@@ -27,6 +27,8 @@ public sealed class ProjectsDbContext(
 {
     protected override string Schema => "projects";
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
+    public DbSet<ProjectTimeEntry> ProjectTimeEntries => Set<ProjectTimeEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -50,6 +52,20 @@ public sealed class ProjectsDbContext(
             b.Property(x => x.Name).HasMaxLength(200).IsRequired();
             b.Property(x => x.BillingAmount).HasPrecision(19, 4);
         });
+        modelBuilder.Entity<ProjectTask>(b =>
+        {
+            b.ToTable("tasks"); b.HasKey(x => x.Id);
+            b.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            b.Property(x => x.AssigneeName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.PlannedHours).HasPrecision(10, 2);
+        });
+        modelBuilder.Entity<ProjectTimeEntry>(b =>
+        {
+            b.ToTable("time_entries"); b.HasKey(x => x.Id);
+            b.Property(x => x.ResourceName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.Hours).HasPrecision(10, 2);
+            b.Property(x => x.HourlyRate).HasPrecision(19, 4);
+        });
     }
 }
 
@@ -61,7 +77,11 @@ public sealed class ProjectsModule : IModule
         BasePath: "/projects",
         Icon: "layers",
         Order: 85,
-        Navigation: [new("Projects & milestones", "/projects", ProjectsPermissions.ProjectsRead)]);
+        Navigation:
+        [
+            new("Projects & milestones", "/projects", ProjectsPermissions.ProjectsRead),
+            new("Tasks, time & billing", "/projects/tracking", ProjectsPermissions.ProjectsRead)
+        ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -71,6 +91,11 @@ public sealed class ProjectsModule : IModule
         services.AddScoped<IRequestHandler<CreateProjectCommand, Result<ProjectDto>>, CreateProjectHandler>();
         services.AddScoped<IRequestHandler<CompleteMilestoneCommand, Result>, CompleteMilestoneHandler>();
         services.AddScoped<IRequestHandler<GetProjectsQuery, Result<IReadOnlyList<ProjectDto>>>, GetProjectsHandler>();
+        services.AddScoped<IRequestHandler<CreateProjectTaskCommand, Result<ProjectTaskDto>>, CreateProjectTaskHandler>();
+        services.AddScoped<IRequestHandler<GetProjectTasksQuery, Result<IReadOnlyList<ProjectTaskDto>>>, GetProjectTasksHandler>();
+        services.AddScoped<IRequestHandler<LogProjectTimeCommand, Result<ProjectTimeEntryDto>>, LogProjectTimeHandler>();
+        services.AddScoped<IRequestHandler<GetProjectTimeEntriesQuery, Result<IReadOnlyList<ProjectTimeEntryDto>>>, GetProjectTimeEntriesHandler>();
+        services.AddScoped<IRequestHandler<BillProjectTimeCommand, Result<ProjectBillingResultDto>>, BillProjectTimeHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -83,5 +108,19 @@ public sealed class ProjectsModule : IModule
         group.MapPost("/{projectId:guid}/milestones/{milestoneId:guid}/complete", async (Guid projectId, Guid milestoneId, ISender sender, CancellationToken ct) =>
             (await sender.Send(new CompleteMilestoneCommand(projectId, milestoneId), ct)).ToHttpResult())
             .RequirePermission(ProjectsPermissions.ProjectsWrite);
+
+        group.MapGet("/tasks", async (Guid? projectId, ISender sender, CancellationToken ct) => (await sender.Send(new GetProjectTasksQuery(projectId), ct)).ToHttpResult())
+            .RequirePermission(ProjectsPermissions.ProjectsRead);
+        group.MapPost("/tasks", async (CreateProjectTaskCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/projects/tasks/{d.Id}"))
+            .RequirePermission(ProjectsPermissions.ProjectsWrite);
+        group.MapGet("/time", async (Guid? projectId, ISender sender, CancellationToken ct) => (await sender.Send(new GetProjectTimeEntriesQuery(projectId), ct)).ToHttpResult())
+            .RequirePermission(ProjectsPermissions.ProjectsRead);
+        group.MapPost("/time", async (LogProjectTimeCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/projects/time/{d.Id}"))
+            .RequirePermission(ProjectsPermissions.ProjectsWrite);
+        group.MapPost("/{projectId:guid}/bill", async (Guid projectId, BillProjectRequest body, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new BillProjectTimeCommand(projectId, body.CustomerName, body.Currency ?? "USD"), ct)).ToHttpResult())
+            .RequirePermission(ProjectsPermissions.ProjectsWrite);
     }
 }
+
+public sealed record BillProjectRequest(string CustomerName, string? Currency = "USD");

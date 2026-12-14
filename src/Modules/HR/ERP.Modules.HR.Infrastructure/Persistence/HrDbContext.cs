@@ -46,6 +46,9 @@ public sealed class HrDbContext(
     public DbSet<JobOffer> JobOffers => Set<JobOffer>();
     public DbSet<OnboardingTask> OnboardingTasks => Set<OnboardingTask>();
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
+    public DbSet<PerformanceReview> PerformanceReviews => Set<PerformanceReview>();
+    public DbSet<TrainingEnrollment> TrainingEnrollments => Set<TrainingEnrollment>();
+    public DbSet<BenefitEnrollment> BenefitEnrollments => Set<BenefitEnrollment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -285,6 +288,31 @@ public sealed class HrDbContext(
             b.Property(x => x.GrossPay).HasPrecision(19, 4);
             b.Property(x => x.Deductions).HasPrecision(19, 4);
             b.Property(x => x.NetPay).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<PerformanceReview>(b =>
+        {
+            b.ToTable("performance_reviews"); b.HasKey(x => x.Id);
+            b.Property(x => x.ReviewPeriod).HasMaxLength(32).IsRequired();
+            b.Property(x => x.ReviewerName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.Rating).HasPrecision(4, 2);
+            b.Property(x => x.GoalsSummary).HasMaxLength(500).IsRequired();
+            b.Property(x => x.Feedback).HasMaxLength(1000);
+        });
+
+        modelBuilder.Entity<TrainingEnrollment>(b =>
+        {
+            b.ToTable("training_enrollments"); b.HasKey(x => x.Id);
+            b.Property(x => x.CourseName).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Provider).HasMaxLength(150).IsRequired();
+        });
+
+        modelBuilder.Entity<BenefitEnrollment>(b =>
+        {
+            b.ToTable("benefit_enrollments"); b.HasKey(x => x.Id);
+            b.Property(x => x.PlanName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.EmployerContribution).HasPrecision(19, 4);
+            b.Property(x => x.EmployeeContribution).HasPrecision(19, 4);
         });
     }
 }

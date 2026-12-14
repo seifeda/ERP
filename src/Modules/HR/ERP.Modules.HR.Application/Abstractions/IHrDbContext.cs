@@ -38,6 +38,9 @@ public interface IHrDbContext
     DbSet<JobOffer> JobOffers { get; }
     DbSet<OnboardingTask> OnboardingTasks { get; }
     DbSet<PayrollRun> PayrollRuns { get; }
+    DbSet<PerformanceReview> PerformanceReviews { get; }
+    DbSet<TrainingEnrollment> TrainingEnrollments { get; }
+    DbSet<BenefitEnrollment> BenefitEnrollments { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
