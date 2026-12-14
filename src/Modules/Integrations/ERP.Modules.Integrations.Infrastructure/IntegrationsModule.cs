@@ -76,6 +76,31 @@ public sealed class DispatchPain001Handler(IntegrationsDbContext db, ITenantCont
     }
 }
 
+public sealed record Camt053EntryInput(DateOnly ValueDate, decimal Amount, string Currency, string Reference);
+public sealed record Camt053IngestResultDto(Guid AuditLogId, string StatementReference, int EntriesAccepted, decimal TotalAmount);
+public sealed record IngestCamt053Command(string BankCode, string StatementReference, IReadOnlyList<Camt053EntryInput> Entries) : ICommand<Camt053IngestResultDto>;
+
+public sealed class IngestCamt053Handler(IntegrationsDbContext db, ITenantContext tenantContext, IDateTimeProvider clock)
+    : IRequestHandler<IngestCamt053Command, Result<Camt053IngestResultDto>>
+{
+    public async Task<Result<Camt053IngestResultDto>> Handle(IngestCamt053Command request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.BankCode) || string.IsNullOrWhiteSpace(request.StatementReference) || request.Entries.Count == 0)
+            return Error.Validation("integrations.camt053.invalid", "Bank code, statement reference, and at least one entry are required.");
+
+        var key = $"camt053:{request.BankCode}:{request.StatementReference}".ToUpperInvariant();
+        var existing = await db.AuditLogs.FirstOrDefaultAsync(x => x.IdempotencyKey == key, ct);
+        var total = request.Entries.Sum(e => e.Amount);
+        if (existing is not null)
+            return new Camt053IngestResultDto(existing.Id, request.StatementReference, request.Entries.Count, total);
+
+        var log = IntegrationAuditLog.Record(tenantContext.TenantId, request.BankCode, "ISO20022.camt.053", key, "Ingested", clock.UtcNow);
+        db.AuditLogs.Add(log);
+        await db.SaveChangesAsync(ct);
+        return new Camt053IngestResultDto(log.Id, request.StatementReference, request.Entries.Count, total);
+    }
+}
+
 public sealed class IntegrationsModule : IModule
 {
     public ModuleDescriptor Descriptor { get; } = new(
@@ -90,12 +115,16 @@ public sealed class IntegrationsModule : IModule
     {
         services.AddModuleDbContext<IntegrationsDbContext>(configuration, "integrations");
         services.AddScoped<IRequestHandler<DispatchPain001Command, Result<Guid>>, DispatchPain001Handler>();
+        services.AddScoped<IRequestHandler<IngestCamt053Command, Result<Camt053IngestResultDto>>, IngestCamt053Handler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/integrations").WithTags("Integrations");
         group.MapPost("/banking/pain001", async (DispatchPain001Command cmd, ISender sender, CancellationToken ct) =>
+            (await sender.Send(cmd, ct)).ToHttpResult())
+            .RequirePermission(IntegrationsPermissions.BankingDispatch);
+        group.MapPost("/banking/camt053", async (IngestCamt053Command cmd, ISender sender, CancellationToken ct) =>
             (await sender.Send(cmd, ct)).ToHttpResult())
             .RequirePermission(IntegrationsPermissions.BankingDispatch);
         group.MapGet("/logs", async (IntegrationsDbContext db, CancellationToken ct) =>

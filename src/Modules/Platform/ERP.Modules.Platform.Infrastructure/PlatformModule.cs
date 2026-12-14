@@ -29,6 +29,8 @@ public sealed class PlatformDbContext(
     public DbSet<WorkflowDefinition> Workflows => Set<WorkflowDefinition>();
     public DbSet<WebhookSubscription> Webhooks => Set<WebhookSubscription>();
     public DbSet<WorkflowExecution> WorkflowExecutions => Set<WorkflowExecution>();
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+    public DbSet<DocumentAttachment> DocumentAttachments => Set<DocumentAttachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -58,6 +60,23 @@ public sealed class PlatformDbContext(
             b.HasIndex(x => new { x.TenantId, x.WorkflowId, x.SourceEventId }).IsUnique();
             b.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
         });
+        modelBuilder.Entity<WebhookDelivery>(b =>
+        {
+            b.ToTable("webhook_deliveries"); b.HasKey(x => x.Id);
+            b.Property(x => x.EventType).HasMaxLength(150).IsRequired();
+            b.Property(x => x.TargetUrl).HasMaxLength(500).IsRequired();
+            b.Property(x => x.PayloadJson).HasMaxLength(4000);
+            b.Property(x => x.HmacSignature).HasMaxLength(128).IsRequired();
+            b.Property(x => x.Status).HasMaxLength(32).IsRequired();
+        });
+        modelBuilder.Entity<DocumentAttachment>(b =>
+        {
+            b.ToTable("document_attachments"); b.HasKey(x => x.Id);
+            b.Property(x => x.Module).HasMaxLength(64).IsRequired();
+            b.Property(x => x.FileName).HasMaxLength(260).IsRequired();
+            b.Property(x => x.ContentType).HasMaxLength(120).IsRequired();
+            b.Property(x => x.StorageKey).HasMaxLength(500).IsRequired();
+        });
     }
 }
 
@@ -82,6 +101,10 @@ public sealed class PlatformModule : IModule
         services.AddScoped<IRequestHandler<CompleteWorkflowExecutionCommand, Result>, CompleteWorkflowExecutionHandler>();
         services.AddScoped<IRequestHandler<CreateWebhookCommand, Result<WebhookDto>>, CreateWebhookHandler>();
         services.AddScoped<IRequestHandler<GetWebhooksQuery, Result<IReadOnlyList<WebhookDto>>>, GetWebhooksHandler>();
+        services.AddScoped<IRequestHandler<DispatchSignedWebhookCommand, Result<WebhookDeliveryDto>>, DispatchSignedWebhookHandler>();
+        services.AddScoped<IRequestHandler<GetWebhookDeliveriesQuery, Result<IReadOnlyList<WebhookDeliveryDto>>>, GetWebhookDeliveriesHandler>();
+        services.AddScoped<IRequestHandler<RegisterAttachmentCommand, Result<DocumentAttachmentDto>>, RegisterAttachmentHandler>();
+        services.AddScoped<IRequestHandler<GetAttachmentsQuery, Result<IReadOnlyList<DocumentAttachmentDto>>>, GetAttachmentsHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -99,5 +122,16 @@ public sealed class PlatformModule : IModule
             .RequirePermission(PlatformPermissions.WorkflowsRead);
         group.MapPost("/webhooks", async (CreateWebhookCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/platform/webhooks/{d.Id}"))
             .RequirePermission(PlatformPermissions.WorkflowsWrite);
+        group.MapPost("/webhooks/{id:guid}/dispatch-test", async (Guid id, DispatchWebhookTestRequest body, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new DispatchSignedWebhookCommand(id, body.PayloadJson, body.SigningSecret ?? "erp-dev-secret"), ct)).ToHttpResult())
+            .RequirePermission(PlatformPermissions.WorkflowsWrite);
+        group.MapGet("/webhooks/deliveries", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetWebhookDeliveriesQuery(), ct)).ToHttpResult())
+            .RequirePermission(PlatformPermissions.WorkflowsRead);
+        group.MapGet("/attachments", async (string? module, Guid? entityId, ISender sender, CancellationToken ct) => (await sender.Send(new GetAttachmentsQuery(module, entityId), ct)).ToHttpResult())
+            .RequirePermission(PlatformPermissions.WorkflowsRead);
+        group.MapPost("/attachments", async (RegisterAttachmentCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/platform/attachments/{d.Id}"))
+            .RequirePermission(PlatformPermissions.WorkflowsWrite);
     }
 }
+
+public sealed record DispatchWebhookTestRequest(string PayloadJson, string? SigningSecret = null);

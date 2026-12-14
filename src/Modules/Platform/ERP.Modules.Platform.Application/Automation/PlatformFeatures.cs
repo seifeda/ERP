@@ -11,6 +11,8 @@ public interface IPlatformDbContext
     DbSet<WorkflowDefinition> Workflows { get; }
     DbSet<WebhookSubscription> Webhooks { get; }
     DbSet<WorkflowExecution> WorkflowExecutions { get; }
+    DbSet<WebhookDelivery> WebhookDeliveries { get; }
+    DbSet<DocumentAttachment> DocumentAttachments { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 

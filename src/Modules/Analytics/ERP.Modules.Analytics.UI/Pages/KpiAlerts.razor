@@ -1,0 +1,68 @@
+@page "/analytics/alerts"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>KPI Alerts & Exports — Ledger ERP</PageTitle>
+
+<PageHeader Title="KPI threshold alerts & CSV export"
+            Description="Define min/max KPI thresholds to trigger executive alerts and export KPI snapshots to CSV.">
+  <Actions>
+    <a class="erp-btn erp-btn--secondary" href="/api/v1/analytics/kpis/export.csv" target="_blank">Export KPIs CSV</a>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Action failed">@_error</Banner> }
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Active threshold alerts">
+    <DataTable TItem="TriggeredKpiAlertDto" Items="_triggered" Loading="_loading" EmptyTitle="No alerts triggered" EmptyDescription="All monitored KPIs are currently within configured thresholds.">
+      <ChildContent>
+        <DataColumn TItem="TriggeredKpiAlertDto" Title="Metric"><span class="mono">@context.MetricKey</span></DataColumn>
+        <DataColumn TItem="TriggeredKpiAlertDto" Title="Latest value"><span class="mono">@context.LatestValue.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="TriggeredKpiAlertDto" Title="Bounds"><span class="mono">Min: @(context.MinThreshold?.ToString("N2") ?? "—") / Max: @(context.MaxThreshold?.ToString("N2") ?? "—")</span></DataColumn>
+        <DataColumn TItem="TriggeredKpiAlertDto" Title="Severity"><StatusBadge Tone="danger" Label="@context.Severity" /></DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Configure alert rule">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Metric key" For="al-key"><input id="al-key" class="erp-input mono" @bind="_metricKey" placeholder="monthly_revenue" /></FormField>
+        <FormField Label="Min threshold" For="al-min"><input id="al-min" type="number" step="0.01" class="erp-input mono" @bind="_min" /></FormField>
+        <FormField Label="Max threshold" For="al-max"><input id="al-max" type="number" step="0.01" class="erp-input mono" @bind="_max" /></FormField>
+        <FormField Label="Severity" For="al-sev"><input id="al-sev" class="erp-input" @bind="_severity" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="SaveRuleAsync">Add alert rule</Button></div>
+    </div>
+  </Panel>
+</div>
+
+@code {
+  private List<TriggeredKpiAlertDto>? _triggered;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _metricKey = "monthly_revenue", _severity = "Critical";
+  private decimal? _min = 100000m, _max;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new EvaluateKpiAlertsQuery());
+    if (res.IsSuccess) _triggered = res.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task SaveRuleAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateKpiAlertRuleCommand(_metricKey, _min, _max, _severity));
+    if (res.IsSuccess) { Toasts.Success("Alert rule added", res.Value.MetricKey); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

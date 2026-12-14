@@ -9,6 +9,7 @@ namespace ERP.Modules.Analytics.Application.Metrics;
 public interface IAnalyticsDbContext
 {
     DbSet<KpiSnapshot> KpiSnapshots { get; }
+    DbSet<KpiAlertRule> KpiAlertRules { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
 

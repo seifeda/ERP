@@ -1,0 +1,45 @@
+@page "/compliance/audit"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Audit Trail — Ledger ERP</PageTitle>
+
+<PageHeader Title="Immutable audit trail"
+            Description="Searchable compliance ledger of governance events, approvals, and sensitive actions across ERP modules." />
+
+<Panel Title="Filter audit logs">
+  <div class="erp-form" style="margin-bottom:var(--space-4);">
+    <FieldGrid>
+      <FormField Label="Search" For="aud-q"><input id="aud-q" class="erp-input" @bind="_search" placeholder="Actor, action, or reference..." /></FormField>
+    </FieldGrid>
+    <div><Button Variant="secondary" OnClick="LoadAsync">Search</Button></div>
+  </div>
+
+  <DataTable TItem="AuditLogDto" Items="_logs" Loading="_loading" EmptyTitle="No audit events yet" EmptyDescription="Recorded compliance and security audit entries appear here.">
+    <ChildContent>
+      <DataColumn TItem="AuditLogDto" Title="Timestamp">@context.OccurredAt.ToString("yyyy-MM-dd HH:mm:ss")</DataColumn>
+      <DataColumn TItem="AuditLogDto" Title="Module"><span class="mono">@context.Module</span></DataColumn>
+      <DataColumn TItem="AuditLogDto" Title="Action"><strong>@context.Action</strong></DataColumn>
+      <DataColumn TItem="AuditLogDto" Title="Actor"><span class="mono">@context.ActorId</span></DataColumn>
+      <DataColumn TItem="AuditLogDto" Title="Reference"><span class="mono">@context.EntityReference</span></DataColumn>
+      <DataColumn TItem="AuditLogDto" Title="Details">@context.Details</DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<AuditLogDto>? _logs;
+  private bool _loading = true;
+  private string? _search;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var res = await Sender.Send(new GetAuditLogsQuery(null, _search));
+    if (res.IsSuccess) _logs = res.Value.ToList();
+    _loading = false;
+  }
+}

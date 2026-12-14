@@ -26,6 +26,7 @@ public sealed class AnalyticsDbContext(
 {
     protected override string Schema => "analytics";
     public DbSet<KpiSnapshot> KpiSnapshots => Set<KpiSnapshot>();
+    public DbSet<KpiAlertRule> KpiAlertRules => Set<KpiAlertRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +40,14 @@ public sealed class AnalyticsDbContext(
             b.Property(x => x.Unit).HasMaxLength(16).IsRequired();
             b.Property(x => x.Value).HasPrecision(19, 4);
         });
+        modelBuilder.Entity<KpiAlertRule>(b =>
+        {
+            b.ToTable("kpi_alert_rules"); b.HasKey(x => x.Id);
+            b.Property(x => x.MetricKey).HasMaxLength(80).IsRequired();
+            b.Property(x => x.MinThreshold).HasPrecision(19, 4);
+            b.Property(x => x.MaxThreshold).HasPrecision(19, 4);
+            b.Property(x => x.Severity).HasMaxLength(32).IsRequired();
+        });
     }
 }
 
@@ -50,7 +59,11 @@ public sealed class AnalyticsModule : IModule
         BasePath: "/analytics",
         Icon: "layers",
         Order: 89,
-        Navigation: [new("Executive KPIs", "/analytics/dashboard", AnalyticsPermissions.DashboardsRead)]);
+        Navigation:
+        [
+            new("Executive KPIs", "/analytics/dashboard", AnalyticsPermissions.DashboardsRead),
+            new("KPI alerts & exports", "/analytics/alerts", AnalyticsPermissions.DashboardsRead)
+        ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -58,6 +71,10 @@ public sealed class AnalyticsModule : IModule
         services.AddScoped<IAnalyticsDbContext>(sp => sp.GetRequiredService<AnalyticsDbContext>());
         services.AddScoped<IRequestHandler<RecordKpiCommand, Result<KpiDto>>, RecordKpiHandler>();
         services.AddScoped<IRequestHandler<GetKpisQuery, Result<IReadOnlyList<KpiDto>>>, GetKpisHandler>();
+        services.AddScoped<IRequestHandler<CreateKpiAlertRuleCommand, Result<KpiAlertRuleDto>>, CreateKpiAlertRuleHandler>();
+        services.AddScoped<IRequestHandler<GetKpiAlertRulesQuery, Result<IReadOnlyList<KpiAlertRuleDto>>>, GetKpiAlertRulesHandler>();
+        services.AddScoped<IRequestHandler<EvaluateKpiAlertsQuery, Result<IReadOnlyList<TriggeredKpiAlertDto>>>, EvaluateKpiAlertsHandler>();
+        services.AddScoped<IRequestHandler<ExportKpisCsvQuery, Result<string>>, ExportKpisCsvHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -67,5 +84,18 @@ public sealed class AnalyticsModule : IModule
             .RequirePermission(AnalyticsPermissions.DashboardsRead);
         group.MapPost("/kpis", async (RecordKpiCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/analytics/kpis/{d.Id}"))
             .RequirePermission(AnalyticsPermissions.ReportsExecute);
+        group.MapGet("/kpis/export.csv", async (ISender sender, CancellationToken ct) =>
+        {
+            var res = await sender.Send(new ExportKpisCsvQuery(), ct);
+            return res.IsSuccess
+                ? Results.File(System.Text.Encoding.UTF8.GetBytes(res.Value), "text/csv", "erp-kpis.csv")
+                : res.ToHttpResult();
+        }).RequirePermission(AnalyticsPermissions.DashboardsRead);
+        group.MapGet("/alerts", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetKpiAlertRulesQuery(), ct)).ToHttpResult())
+            .RequirePermission(AnalyticsPermissions.DashboardsRead);
+        group.MapPost("/alerts", async (CreateKpiAlertRuleCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/analytics/alerts/{d.Id}"))
+            .RequirePermission(AnalyticsPermissions.ReportsExecute);
+        group.MapGet("/alerts/evaluate", async (ISender sender, CancellationToken ct) => (await sender.Send(new EvaluateKpiAlertsQuery(), ct)).ToHttpResult())
+            .RequirePermission(AnalyticsPermissions.DashboardsRead);
     }
 }

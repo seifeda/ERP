@@ -12,6 +12,7 @@ public interface IComplianceDbContext
 {
     DbSet<RiskItem> Risks { get; }
     DbSet<SodRule> SodRules { get; }
+    DbSet<AuditLogEntry> AuditLogs { get; }
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }
