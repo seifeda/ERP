@@ -1,0 +1,187 @@
+@page "/sales/quotes"
+@rendermode InteractiveServer
+@using ERP.Modules.Sales.Application.Commercial
+@using ERP.Modules.Sales.Domain.Commercial
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Quotations & Returns — Ledger ERP</PageTitle>
+
+<PageHeader Title="Quotations & customer returns (RMA)"
+            Description="Issue customer quotes with line discounts, convert accepted quotes to sales orders, and process RMA credit memos." />
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Sales quotations">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Customer" For="q-cust">
+          <select id="q-cust" class="erp-input" @bind="_customerId">
+            <option value="">Select customer...</option>
+            @foreach (var c in _customers) { <option value="@c.Id">@c.Code — @c.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Warehouse" For="q-wh">
+          <select id="q-wh" class="erp-input" @bind="_warehouseId">
+            <option value="">Select warehouse...</option>
+            @foreach (var w in _warehouses) { <option value="@w.Id">@w.Code — @w.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Item" For="q-item">
+          <select id="q-item" class="erp-input" @bind="_itemId">
+            <option value="">Select stock item...</option>
+            @foreach (var i in _items) { <option value="@i.Id">@i.Sku — @i.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Quantity" For="q-qty">
+          <input id="q-qty" type="number" step="0.01" class="erp-input mono" @bind="_qty" />
+        </FormField>
+        <FormField Label="Unit price" For="q-price">
+          <input id="q-price" type="number" step="0.01" class="erp-input mono" @bind="_unitPrice" />
+        </FormField>
+        <FormField Label="Discount (%)" For="q-disc">
+          <input id="q-disc" type="number" step="0.5" class="erp-input mono" @bind="_discountPct" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="CreateQuoteAsync">Create quotation</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="SalesQuotationDto" Items="_quotations" Loading="_loading" EmptyTitle="No quotations yet" EmptyDescription="Create a quotation to send pricing to a customer.">
+      <ChildContent>
+        <DataColumn TItem="SalesQuotationDto" Title="Quote #"><span class="mono">@context.QuoteNumber</span></DataColumn>
+        <DataColumn TItem="SalesQuotationDto" Title="Customer">@context.CustomerName</DataColumn>
+        <DataColumn TItem="SalesQuotationDto" Title="Valid until">@context.ValidUntil.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="SalesQuotationDto" Title="Total"><span class="mono">@context.Currency @context.TotalAmount.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="SalesQuotationDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == QuotationStatus.Converted ? "success" : "info")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="SalesQuotationDto" Title="Action">
+          @if (context.Status is QuotationStatus.Draft or QuotationStatus.Sent)
+          {
+            <Button Variant="primary" Size="sm" OnClick="() => ConvertQuoteAsync(context.Id)">Convert to SO</Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Customer returns (RMA) & credit memos">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Sales order" For="rma-so">
+          <select id="rma-so" class="erp-input" @bind="_rmaOrderId">
+            <option value="">Select sales order...</option>
+            @foreach (var o in _orders) { <option value="@o.Id">@o.OrderNumber — @o.CustomerName (@o.Currency @o.TotalAmount.ToString("N2"))</option> }
+          </select>
+        </FormField>
+        <FormField Label="Credit amount" For="rma-amt">
+          <input id="rma-amt" type="number" step="0.01" class="erp-input mono" @bind="_rmaAmount" />
+        </FormField>
+        <FormField Label="Return reason" For="rma-reason">
+          <input id="rma-reason" class="erp-input" @bind="_rmaReason" placeholder="Damaged in transit" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="CreateRmaAsync">Log RMA request</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="RmaDto" Items="_rmas" Loading="_loading" EmptyTitle="No return authorizations" EmptyDescription="Log an RMA against a sales order to issue a customer credit memo.">
+      <ChildContent>
+        <DataColumn TItem="RmaDto" Title="RMA #"><span class="mono">@context.RmaNumber</span></DataColumn>
+        <DataColumn TItem="RmaDto" Title="Order #"><span class="mono">@context.OrderNumber</span></DataColumn>
+        <DataColumn TItem="RmaDto" Title="Customer">@context.CustomerName</DataColumn>
+        <DataColumn TItem="RmaDto" Title="Reason">@context.Reason</DataColumn>
+        <DataColumn TItem="RmaDto" Title="Credit"><span class="mono">@context.Currency @context.CreditAmount.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="RmaDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == RmaStatus.Credited ? "success" : "warning")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="RmaDto" Title="Action">
+          @if (context.Status == RmaStatus.Requested)
+          {
+            <Button Variant="primary" Size="sm" OnClick="() => ApproveRmaAsync(context.Id)">Approve & post credit</Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<SalesQuotationDto>? _quotations;
+  private List<RmaDto>? _rmas;
+  private List<CustomerDto> _customers = [];
+  private List<WarehouseDto> _warehouses = [];
+  private List<StockItemDto> _items = [];
+  private List<SalesOrderDto> _orders = [];
+
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _customerId = string.Empty, _warehouseId = string.Empty, _itemId = string.Empty;
+  private decimal _qty = 5m, _unitPrice = 100m, _discountPct = 5m;
+
+  private string _rmaOrderId = string.Empty, _rmaReason = string.Empty;
+  private decimal _rmaAmount = 50m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var q = await Sender.Send(new GetSalesQuotationsQuery()); if (q.IsSuccess) _quotations = q.Value.ToList();
+    var r = await Sender.Send(new GetRmasQuery()); if (r.IsSuccess) _rmas = r.Value.ToList();
+    var c = await Sender.Send(new GetCustomersQuery()); if (c.IsSuccess) _customers = c.Value.ToList();
+    var w = await Sender.Send(new GetWarehousesQuery()); if (w.IsSuccess) _warehouses = w.Value.ToList();
+    var i = await Sender.Send(new GetStockOverviewQuery()); if (i.IsSuccess) _items = i.Value.ToList();
+    var o = await Sender.Send(new GetSalesOrdersQuery()); if (o.IsSuccess) _orders = o.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateQuoteAsync()
+  {
+    if (!Guid.TryParse(_customerId, out var cid) || !Guid.TryParse(_warehouseId, out var wid) || !Guid.TryParse(_itemId, out var iid))
+    { _error = "Select customer, warehouse, and item."; return; }
+    var item = _items.FirstOrDefault(x => x.Id == iid);
+    if (item is null) { _error = "Item not found."; return; }
+
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateSalesQuotationCommand(cid, wid, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), "USD",
+      [new QuotationLineInput(item.Id, item.Name, _qty, _unitPrice, _discountPct)]));
+    if (res.IsSuccess) { Toasts.Success("Quotation created", res.Value.QuoteNumber); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task ConvertQuoteAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new ConvertQuotationToOrderCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Converted to Sales Order", res.Value.OrderNumber); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private async Task CreateRmaAsync()
+  {
+    if (!Guid.TryParse(_rmaOrderId, out var oid)) { _error = "Select a sales order."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateRmaCommand(oid, _rmaReason, _rmaAmount));
+    if (res.IsSuccess) { Toasts.Success("RMA logged", res.Value.RmaNumber); _rmaReason = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task ApproveRmaAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new ApproveRmaCommand(id));
+    if (res.IsSuccess) { Toasts.Success("RMA approved & credit posted", res.Value.RmaNumber); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+}

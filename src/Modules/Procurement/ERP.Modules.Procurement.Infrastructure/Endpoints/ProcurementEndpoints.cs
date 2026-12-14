@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Web;
 using ERP.Modules.Procurement.Application.Orders;
+using ERP.Modules.Procurement.Application.Requisitions;
 using ERP.Modules.Procurement.Application.Vendors;
 using ERP.Modules.Procurement.Contracts;
 using ERP.SharedKernel.Messaging;
@@ -59,5 +60,27 @@ public static class ProcurementEndpoints
             (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/procurement/invoices/{dto.Id}"))
             .WithName("RecordSupplierInvoice")
             .RequirePermission(ProcurementPermissions.InvoicesWrite);
+
+        group.MapGet("/requisitions", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetPurchaseRequisitionsQuery(), ct)).ToHttpResult())
+            .WithName("GetPurchaseRequisitions")
+            .RequirePermission(ProcurementPermissions.OrdersRead);
+
+        group.MapPost("/requisitions", async (CreatePurchaseRequisitionCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/procurement/requisitions/{dto.Id}"))
+            .WithName("CreatePurchaseRequisition")
+            .RequirePermission(ProcurementPermissions.OrdersWrite);
+
+        group.MapPost("/requisitions/{id:guid}/approve", async (Guid id, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ApprovePurchaseRequisitionCommand(id), ct)).ToHttpResult())
+            .WithName("ApprovePurchaseRequisition")
+            .RequirePermission(ProcurementPermissions.OrdersApprove);
+
+        group.MapPost("/requisitions/{id:guid}/convert", async (Guid id, ConvertRequisitionRequest body, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ConvertRequisitionToPoCommand(id, body.VendorId, body.Currency ?? "USD"), ct)).ToCreatedHttpResult(dto => $"/api/v1/procurement/orders/{dto.Id}"))
+            .WithName("ConvertRequisitionToPo")
+            .RequirePermission(ProcurementPermissions.OrdersWrite);
     }
 }
+
+public sealed record ConvertRequisitionRequest(Guid VendorId, string? Currency = "USD");

@@ -1,3 +1,4 @@
+using ERP.Modules.Finance.Contracts;
 using ERP.Modules.Identity.Contracts;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Procurement.Application.Abstractions;
@@ -66,7 +67,10 @@ public sealed class RecordSupplierInvoiceValidator : AbstractValidator<RecordSup
     }
 }
 
-public sealed class RecordSupplierInvoiceHandler(IProcurementDbContext db, ITenantContext tenantContext)
+public sealed class RecordSupplierInvoiceHandler(
+    IProcurementDbContext db,
+    ITenantContext tenantContext,
+    IFinancePostingContract financePosting)
     : IRequestHandler<RecordSupplierInvoiceCommand, Result<SupplierInvoiceDto>>
 {
     public async Task<Result<SupplierInvoiceDto>> Handle(RecordSupplierInvoiceCommand request, CancellationToken ct)
@@ -102,6 +106,19 @@ public sealed class RecordSupplierInvoiceHandler(IProcurementDbContext db, ITena
             request.InvoiceDate, po.Currency, lines);
         db.SupplierInvoices.Add(invoice);
         await db.SaveChangesAsync(ct);
+
+        if (invoice.MatchStatus == SupplierInvoiceMatchStatus.Matched && invoice.TotalAmount > 0m)
+        {
+            await financePosting.CreatePayableInvoiceAsync(
+                vendor.Name,
+                invoice.InvoiceDate,
+                invoice.InvoiceDate.AddDays(30),
+                invoice.TotalAmount,
+                invoice.Currency,
+                $"Auto-posted from 3-way matched Supplier Invoice {invoice.InvoiceNumber} (PO {po.PoNumber})",
+                ct);
+        }
+
         return ToDto(invoice, po.PoNumber, vendor.Name);
     }
 

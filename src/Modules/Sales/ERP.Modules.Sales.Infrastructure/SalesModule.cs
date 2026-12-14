@@ -1,6 +1,7 @@
 using ERP.BuildingBlocks;
 using ERP.BuildingBlocks.Modules;
 using ERP.Modules.Sales.Application.Abstractions;
+using ERP.Modules.Sales.Application.Commercial;
 using ERP.Modules.Sales.Application.Customers;
 using ERP.Modules.Sales.Application.Crm;
 using ERP.Modules.Sales.Application.Orders;
@@ -28,6 +29,7 @@ public sealed class SalesModule : IModule
         Navigation:
         [
             new("Sales orders", "/sales/orders", SalesPermissions.OrdersRead),
+            new("Quotes & returns", "/sales/quotes", SalesPermissions.OrdersRead),
             new("Customers", "/sales/customers", SalesPermissions.CustomersRead),
             new("CRM pipeline", "/sales/crm", SalesPermissions.CrmRead)
         ]);
@@ -51,6 +53,13 @@ public sealed class SalesModule : IModule
         services.AddScoped<IRequestHandler<ConfirmSalesOrderCommand, Result>, ConfirmSalesOrderHandler>();
         services.AddScoped<IRequestHandler<ShipSalesOrderCommand, Result>, ShipSalesOrderHandler>();
         services.AddScoped<IRequestHandler<GetSalesOrdersQuery, Result<IReadOnlyList<SalesOrderDto>>>, GetSalesOrdersHandler>();
+
+        services.AddScoped<IRequestHandler<CreateSalesQuotationCommand, Result<SalesQuotationDto>>, CreateSalesQuotationHandler>();
+        services.AddScoped<IRequestHandler<ConvertQuotationToOrderCommand, Result<SalesOrderDto>>, ConvertQuotationToOrderHandler>();
+        services.AddScoped<IRequestHandler<GetSalesQuotationsQuery, Result<IReadOnlyList<SalesQuotationDto>>>, GetSalesQuotationsHandler>();
+        services.AddScoped<IRequestHandler<CreateRmaCommand, Result<RmaDto>>, CreateRmaHandler>();
+        services.AddScoped<IRequestHandler<ApproveRmaCommand, Result<RmaDto>>, ApproveRmaHandler>();
+        services.AddScoped<IRequestHandler<GetRmasQuery, Result<IReadOnlyList<RmaDto>>>, GetRmasHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

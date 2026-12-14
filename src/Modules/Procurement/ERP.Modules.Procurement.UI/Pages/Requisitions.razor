@@ -1,0 +1,175 @@
+@page "/procurement/requisitions"
+@rendermode InteractiveServer
+@using ERP.Modules.Procurement.Application.Requisitions
+@using ERP.Modules.Procurement.Domain.Requisitions
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Purchase Requisitions — Ledger ERP</PageTitle>
+
+<PageHeader Title="Purchase requisitions"
+            Description="Submit departmental purchase requests, approve under Maker-Checker control, and convert approved requisitions into purchase orders.">
+  <Actions>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
+      @(_showCreate ? "Cancel" : "New requisition")
+    </Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+@if (_showCreate)
+{
+  <Panel Title="New purchase requisition">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Department" For="pr-dept">
+          <input id="pr-dept" class="erp-input" @bind="_department" placeholder="Operations" />
+        </FormField>
+        <FormField Label="Needed by" For="pr-date">
+          <input id="pr-date" type="date" class="erp-input" @bind="_neededBy" />
+        </FormField>
+        <FormField Label="Stock item" For="pr-sku">
+          <select id="pr-sku" class="erp-input" @bind="_selectedItemId">
+            <option value="">Select stock item...</option>
+            @foreach (var item in _items)
+            {
+              <option value="@item.Id">@item.Sku — @item.Name</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Quantity" For="pr-qty">
+          <input id="pr-qty" type="number" step="0.01" class="erp-input mono" @bind="_quantity" />
+        </FormField>
+        <FormField Label="Estimated unit price" For="pr-price">
+          <input id="pr-price" type="number" step="0.01" class="erp-input mono" @bind="_estPrice" />
+        </FormField>
+        <FormField Label="Justification" For="pr-just">
+          <input id="pr-just" class="erp-input" @bind="_justification" placeholder="Restock before peak season" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Submit requisition</Button>
+        <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+@if (_converting is not null)
+{
+  <Panel Title="@($"Convert {_converting.RequisitionNumber} to Purchase Order")">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Vendor" For="conv-vendor">
+          <select id="conv-vendor" class="erp-input" @bind="_convertVendorId">
+            <option value="">Select vendor...</option>
+            @foreach (var v in _vendors)
+            {
+              <option value="@v.Id">@v.Code — @v.Name</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Currency" For="conv-curr">
+          <input id="conv-curr" class="erp-input mono" maxlength="3" @bind="_convertCurrency" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="ConvertAsync">Create Purchase Order</Button>
+        <Button Variant="secondary" OnClick="() => _converting = null">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+<Panel NoPadding="true">
+  <DataTable TItem="PurchaseRequisitionDto" Items="_requisitions" Loading="_loading" EmptyTitle="No requisitions yet" EmptyDescription="Create a purchase requisition to initiate procurement approval.">
+    <ChildContent>
+      <DataColumn TItem="PurchaseRequisitionDto" Title="Number"><span class="mono">@context.RequisitionNumber</span></DataColumn>
+      <DataColumn TItem="PurchaseRequisitionDto" Title="Department">@context.Department</DataColumn>
+      <DataColumn TItem="PurchaseRequisitionDto" Title="Needed by">@context.NeededByDate.ToString("yyyy-MM-dd")</DataColumn>
+      <DataColumn TItem="PurchaseRequisitionDto" Title="Est. Total"><span class="mono">@context.EstimatedTotal.ToString("N2")</span></DataColumn>
+      <DataColumn TItem="PurchaseRequisitionDto" Title="Status">
+        <StatusBadge Tone="@(context.Status == PurchaseRequisitionStatus.Converted ? "success" : context.Status == PurchaseRequisitionStatus.Approved ? "info" : "neutral")"
+                     Label="@context.Status.ToString()" />
+      </DataColumn>
+      <DataColumn TItem="PurchaseRequisitionDto" Title="Actions">
+        <div style="display:flex; gap:var(--space-1);">
+          @if (context.Status == PurchaseRequisitionStatus.Draft)
+          {
+            <Button Variant="secondary" Size="sm" OnClick="() => ApproveAsync(context.Id)">Approve</Button>
+          }
+          @if (context.Status == PurchaseRequisitionStatus.Approved)
+          {
+            <Button Variant="primary" Size="sm" OnClick="() => _converting = context">Convert to PO</Button>
+          }
+        </div>
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<PurchaseRequisitionDto>? _requisitions;
+  private List<StockItemDto> _items = [];
+  private List<VendorDto> _vendors = [];
+  private bool _loading = true, _showCreate, _saving;
+  private string? _error;
+
+  private string _department = "Operations", _selectedItemId = string.Empty, _justification = string.Empty;
+  private DateOnly _neededBy = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(14));
+  private decimal _quantity = 10m, _estPrice = 25m;
+
+  private PurchaseRequisitionDto? _converting;
+  private string _convertVendorId = string.Empty, _convertCurrency = "USD";
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var r = await Sender.Send(new GetPurchaseRequisitionsQuery());
+    if (r.IsSuccess) _requisitions = r.Value.ToList();
+    var i = await Sender.Send(new GetStockOverviewQuery());
+    if (i.IsSuccess) _items = i.Value.ToList();
+    var v = await Sender.Send(new GetVendorsQuery());
+    if (v.IsSuccess) _vendors = v.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateAsync()
+  {
+    if (!Guid.TryParse(_selectedItemId, out var itemId)) { _error = "Select a stock item."; return; }
+    var item = _items.FirstOrDefault(x => x.Id == itemId);
+    if (item is null) { _error = "Selected stock item was not found."; return; }
+
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreatePurchaseRequisitionCommand(
+      _department, _neededBy, _justification,
+      [new PurchaseRequisitionLineInput(item.Id, item.Name, _quantity, _estPrice)]));
+    if (res.IsSuccess) { Toasts.Success("Requisition created", res.Value.RequisitionNumber); _showCreate = false; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task ApproveAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new ApprovePurchaseRequisitionCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Requisition approved"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private async Task ConvertAsync()
+  {
+    if (_converting is null || !Guid.TryParse(_convertVendorId, out var vendorId)) { _error = "Select a vendor."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new ConvertRequisitionToPoCommand(_converting.Id, vendorId, _convertCurrency));
+    if (res.IsSuccess) { Toasts.Success("Converted to PO", res.Value.PoNumber); _converting = null; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

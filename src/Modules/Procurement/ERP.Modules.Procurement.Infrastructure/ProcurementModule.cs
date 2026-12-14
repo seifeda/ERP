@@ -2,6 +2,7 @@ using ERP.BuildingBlocks;
 using ERP.BuildingBlocks.Modules;
 using ERP.Modules.Procurement.Application.Abstractions;
 using ERP.Modules.Procurement.Application.Orders;
+using ERP.Modules.Procurement.Application.Requisitions;
 using ERP.Modules.Procurement.Application.Vendors;
 using ERP.Modules.Procurement.Contracts;
 using ERP.Modules.Procurement.Infrastructure.Endpoints;
@@ -27,6 +28,7 @@ public sealed class ProcurementModule : IModule
         Navigation:
         [
             new("Purchase orders", "/procurement/orders", ProcurementPermissions.OrdersRead),
+            new("Requisitions", "/procurement/requisitions", ProcurementPermissions.OrdersRead),
             new("Vendors", "/procurement/vendors", ProcurementPermissions.VendorsRead),
             new("Goods receipts", "/procurement/receipts", ProcurementPermissions.OrdersRead),
             new("Supplier invoices", "/procurement/invoices", ProcurementPermissions.InvoicesRead)
@@ -49,6 +51,10 @@ public sealed class ProcurementModule : IModule
         services.AddScoped<IRequestHandler<GetGoodsReceiptsQuery, Result<IReadOnlyList<GoodsReceiptDto>>>, GetGoodsReceiptsHandler>();
         services.AddScoped<IRequestHandler<RecordSupplierInvoiceCommand, Result<SupplierInvoiceDto>>, RecordSupplierInvoiceHandler>();
         services.AddScoped<IRequestHandler<GetSupplierInvoicesQuery, Result<IReadOnlyList<SupplierInvoiceDto>>>, GetSupplierInvoicesHandler>();
+        services.AddScoped<IRequestHandler<CreatePurchaseRequisitionCommand, Result<PurchaseRequisitionDto>>, CreatePurchaseRequisitionHandler>();
+        services.AddScoped<IRequestHandler<ApprovePurchaseRequisitionCommand, Result>, ApprovePurchaseRequisitionHandler>();
+        services.AddScoped<IRequestHandler<ConvertRequisitionToPoCommand, Result<PurchaseOrderDto>>, ConvertRequisitionToPoHandler>();
+        services.AddScoped<IRequestHandler<GetPurchaseRequisitionsQuery, Result<IReadOnlyList<PurchaseRequisitionDto>>>, GetPurchaseRequisitionsHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

@@ -1,5 +1,6 @@
 using ERP.BuildingBlocks.Persistence;
 using ERP.Modules.Sales.Application.Abstractions;
+using ERP.Modules.Sales.Domain.Commercial;
 using ERP.Modules.Sales.Domain.Customers;
 using ERP.Modules.Sales.Domain.Crm;
 using ERP.Modules.Sales.Domain.Orders;
@@ -20,6 +21,8 @@ public sealed class SalesDbContext(
     public DbSet<SalesContact> SalesContacts => Set<SalesContact>();
     public DbSet<SalesOpportunity> SalesOpportunities => Set<SalesOpportunity>();
     public DbSet<SalesOrder> SalesOrders => Set<SalesOrder>();
+    public DbSet<SalesQuotation> SalesQuotations => Set<SalesQuotation>();
+    public DbSet<ReturnAuthorization> ReturnAuthorizations => Set<ReturnAuthorization>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,6 +75,39 @@ public sealed class SalesDbContext(
             b.Property(x => x.Quantity).HasPrecision(19, 4);
             b.Property(x => x.UnitPrice).HasPrecision(19, 4);
             b.Property(x => x.DiscountPct).HasPrecision(5, 2);
+        });
+
+        modelBuilder.Entity<SalesQuotation>(b =>
+        {
+            b.ToTable("quotations");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.QuoteNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.QuoteNumber }).IsUnique();
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.SalesQuotationId).OnDelete(DeleteBehavior.Cascade);
+            b.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<SalesQuotationLine>(b =>
+        {
+            b.ToTable("quotation_lines");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.ItemLabel).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(19, 4);
+            b.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            b.Property(x => x.DiscountPct).HasPrecision(5, 2);
+        });
+
+        modelBuilder.Entity<ReturnAuthorization>(b =>
+        {
+            b.ToTable("return_authorizations");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.RmaNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Reason).HasMaxLength(400).IsRequired();
+            b.Property(x => x.CreditAmount).HasPrecision(19, 4);
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.RmaNumber }).IsUnique();
         });
     }
 }

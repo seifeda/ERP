@@ -1,3 +1,4 @@
+using ERP.Modules.Sales.Domain.Commercial;
 using ERP.Modules.Sales.Domain.Customers;
 using ERP.Modules.Sales.Domain.Crm;
 using ERP.Modules.Sales.Domain.Orders;
@@ -12,6 +13,8 @@ public interface ISalesDbContext
     DbSet<SalesContact> SalesContacts { get; }
     DbSet<SalesOpportunity> SalesOpportunities { get; }
     DbSet<SalesOrder> SalesOrders { get; }
+    DbSet<SalesQuotation> SalesQuotations { get; }
+    DbSet<ReturnAuthorization> ReturnAuthorizations { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
