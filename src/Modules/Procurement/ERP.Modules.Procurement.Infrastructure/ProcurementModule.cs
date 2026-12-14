@@ -28,7 +28,8 @@ public sealed class ProcurementModule : IModule
         [
             new("Purchase orders", "/procurement/orders", ProcurementPermissions.OrdersRead),
             new("Vendors", "/procurement/vendors", ProcurementPermissions.VendorsRead),
-            new("Goods receipts", "/procurement/receipts", ProcurementPermissions.OrdersRead)
+            new("Goods receipts", "/procurement/receipts", ProcurementPermissions.OrdersRead),
+            new("Supplier invoices", "/procurement/invoices", ProcurementPermissions.InvoicesRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -46,6 +47,8 @@ public sealed class ProcurementModule : IModule
         services.AddScoped<IRequestHandler<ReceiveGoodsCommand, Result<GoodsReceiptDto>>, ReceiveGoodsHandler>();
         services.AddScoped<IRequestHandler<GetPurchaseOrdersQuery, Result<IReadOnlyList<PurchaseOrderDto>>>, GetPurchaseOrdersHandler>();
         services.AddScoped<IRequestHandler<GetGoodsReceiptsQuery, Result<IReadOnlyList<GoodsReceiptDto>>>, GetGoodsReceiptsHandler>();
+        services.AddScoped<IRequestHandler<RecordSupplierInvoiceCommand, Result<SupplierInvoiceDto>>, RecordSupplierInvoiceHandler>();
+        services.AddScoped<IRequestHandler<GetSupplierInvoicesQuery, Result<IReadOnlyList<SupplierInvoiceDto>>>, GetSupplierInvoicesHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

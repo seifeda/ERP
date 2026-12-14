@@ -1,9 +1,11 @@
 using ERP.Modules.HR.Application.Abstractions;
 using ERP.Modules.HR.Contracts.Events;
 using ERP.Modules.HR.Domain.People;
+using ERP.Modules.Identity.Contracts;
 using ERP.SharedKernel.Abstractions;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Results;
+using ERP.SharedKernel.Security;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -108,12 +110,24 @@ public sealed class SubmitLeaveHandler(IHrDbContext db, ITenantContext tenantCon
 }
 
 public sealed record ApproveLeaveCommand(Guid LeaveId) : ICommand;
-public sealed class ApproveLeaveHandler(IHrDbContext db) : IRequestHandler<ApproveLeaveCommand, Result>
+public sealed class ApproveLeaveHandler(
+    IHrDbContext db,
+    ITenantContext tenantContext,
+    ICurrentUser currentUser,
+    ITenantAccessContract tenantAccess) : IRequestHandler<ApproveLeaveCommand, Result>
 {
     public async Task<Result> Handle(ApproveLeaveCommand request, CancellationToken ct)
     {
         var l = await db.LeaveRequests.FirstOrDefaultAsync(x => x.Id == request.LeaveId, ct);
         if (l is null) return Error.NotFound("hr.leave.not_found", "Leave request not found.");
+
+        var makerCheckerEnabled = await tenantAccess.IsMakerCheckerEnabledAsync(tenantContext.TenantId, ct);
+        var dualControl = MakerCheckerPolicy.EnsureDualControl(
+            makerCheckerEnabled,
+            l.CreatedBy,
+            currentUser.UserId,
+            "approving");
+        if (dualControl.IsFailure) return dualControl;
         var days = l.EndDate.DayNumber - l.StartDate.DayNumber + 1;
         if (l.StartDate.Year == l.EndDate.Year)
         {

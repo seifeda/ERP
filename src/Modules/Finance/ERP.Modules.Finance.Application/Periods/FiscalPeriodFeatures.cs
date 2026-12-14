@@ -1,9 +1,11 @@
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Contracts.Events;
 using ERP.Modules.Finance.Domain.Periods;
+using ERP.Modules.Identity.Contracts;
 using ERP.SharedKernel.Abstractions;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Results;
+using ERP.SharedKernel.Security;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,7 +79,8 @@ public sealed class CloseFiscalPeriodHandler(
     ITenantContext tenantContext,
     ICurrentUser currentUser,
     IDateTimeProvider clock,
-    IDistributedLockProvider locks) : IRequestHandler<CloseFiscalPeriodCommand, Result>
+    IDistributedLockProvider locks,
+    ITenantAccessContract tenantAccess) : IRequestHandler<CloseFiscalPeriodCommand, Result>
 {
     public async Task<Result> Handle(CloseFiscalPeriodCommand request, CancellationToken ct)
     {
@@ -95,6 +98,17 @@ public sealed class CloseFiscalPeriodHandler(
         if (period is null)
         {
             return Error.NotFound("finance.period.not_found", "Fiscal period not found.");
+        }
+
+        var makerCheckerEnabled = await tenantAccess.IsMakerCheckerEnabledAsync(tenantContext.TenantId, ct);
+        var dualControl = MakerCheckerPolicy.EnsureDualControl(
+            makerCheckerEnabled,
+            period.CreatedBy,
+            currentUser.UserId,
+            "closing");
+        if (dualControl.IsFailure)
+        {
+            return dualControl;
         }
 
         var checklist = await db.PeriodCloseChecklistItems.Where(x => x.FiscalPeriodId == period.Id).OrderBy(x => x.SortOrder).ToListAsync(ct);

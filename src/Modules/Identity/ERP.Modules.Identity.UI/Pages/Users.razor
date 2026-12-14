@@ -30,10 +30,45 @@
         <FormField Label="Display name" For="user-name">
           <input id="user-name" class="erp-input" @bind="_displayName" placeholder="Abebe Bikila" />
         </FormField>
+        @if (_roles.Count > 0)
+        {
+          <FormField Label="Initial role (optional)" For="user-init-role">
+            <select id="user-init-role" class="erp-input" @bind="_initialRoleId">
+              <option value="">No initial role</option>
+              @foreach (var role in _roles)
+              {
+                <option value="@role.Id">@role.Name</option>
+              }
+            </select>
+          </FormField>
+        }
       </FieldGrid>
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Create user</Button>
         <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+@if (_assigningUser is not null)
+{
+  <Panel Title="@($"Assign role to {_assigningUser.DisplayName}")">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Role" For="assign-role-select">
+          <select id="assign-role-select" class="erp-input" @bind="_selectedRoleId">
+            <option value="">Select role...</option>
+            @foreach (var role in _roles)
+            {
+              <option value="@role.Id">@role.Name</option>
+            }
+          </select>
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="AssignRoleAsync">Assign role</Button>
+        <Button Variant="secondary" OnClick="() => _assigningUser = null">Cancel</Button>
       </div>
     </div>
   </Panel>
@@ -54,26 +89,40 @@
       <DataColumn TItem="UserDto" Title="Status">
         <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? "Active" : "Inactive")" />
       </DataColumn>
+      <DataColumn TItem="UserDto" Title="Action">
+        <Button Variant="secondary" Size="sm" OnClick="() => StartAssign(context)" Disabled="@(_roles.Count == 0)">
+          Assign role
+        </Button>
+      </DataColumn>
     </ChildContent>
   </DataTable>
 </Panel>
 
 @code {
   private List<UserDto>? _users;
+  private List<RoleDto> _roles = [];
   private bool _loading = true;
   private bool _showCreate;
   private bool _saving;
   private string? _error;
   private string _email = string.Empty;
   private string _displayName = string.Empty;
+  private string _initialRoleId = string.Empty;
+
+  private UserDto? _assigningUser;
+  private string _selectedRoleId = string.Empty;
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
 
   private async Task LoadAsync()
   {
     _loading = true;
-    var res = await Sender.Send(new GetUsersQuery());
-    if (res.IsSuccess) _users = res.Value.ToList();
+    var usersRes = await Sender.Send(new GetUsersQuery());
+    if (usersRes.IsSuccess) _users = usersRes.Value.ToList();
+
+    var rolesRes = await Sender.Send(new GetRolesQuery());
+    if (rolesRes.IsSuccess) _roles = rolesRes.Value.ToList();
+
     _loading = false;
   }
 
@@ -81,13 +130,47 @@
   {
     _saving = true;
     _error = null;
-    var res = await Sender.Send(new CreateUserCommand(_email, _displayName));
+    IReadOnlyList<Guid>? roleIds = Guid.TryParse(_initialRoleId, out var rid) ? [rid] : null;
+    var res = await Sender.Send(new CreateUserCommand(_email, _displayName, roleIds));
     if (res.IsSuccess)
     {
       Toasts.Success("User created", res.Value.Email);
       _email = string.Empty;
       _displayName = string.Empty;
+      _initialRoleId = string.Empty;
       _showCreate = false;
+      await LoadAsync();
+    }
+    else
+    {
+      _error = res.Error.Message;
+    }
+    _saving = false;
+  }
+
+  private void StartAssign(UserDto user)
+  {
+    _assigningUser = user;
+    _selectedRoleId = string.Empty;
+    _error = null;
+  }
+
+  private async Task AssignRoleAsync()
+  {
+    if (_assigningUser is null || !Guid.TryParse(_selectedRoleId, out var roleId))
+    {
+      _error = "Select a role to assign.";
+      return;
+    }
+
+    _saving = true;
+    _error = null;
+    var res = await Sender.Send(new AssignRoleToUserCommand(_assigningUser.Id, roleId));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Role assigned", _assigningUser.DisplayName);
+      _assigningUser = null;
+      _selectedRoleId = string.Empty;
       await LoadAsync();
     }
     else

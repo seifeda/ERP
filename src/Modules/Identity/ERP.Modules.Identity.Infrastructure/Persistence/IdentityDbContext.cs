@@ -29,6 +29,15 @@ public sealed class IdentityDbContext(
     {
         base.OnModelCreating(modelBuilder);
 
+        var stringListConverter = new ValueConverter<List<string>, string>(
+            v => JsonSerializer.Serialize(v, JsonOpts),
+            v => JsonSerializer.Deserialize<List<string>>(v, JsonOpts) ?? new List<string>());
+
+        var stringListComparer = new ValueComparer<List<string>>(
+            (a, b) => a != null && b != null && a.SequenceEqual(b),
+            c => c.Aggregate(0, (h, v) => HashCode.Combine(h, v.GetHashCode())),
+            c => c.ToList());
+
         modelBuilder.Entity<Tenant>(b =>
         {
             b.ToTable("tenants");
@@ -36,17 +45,13 @@ public sealed class IdentityDbContext(
             b.Property(x => x.Code).HasMaxLength(50).IsRequired();
             b.Property(x => x.Name).HasMaxLength(200).IsRequired();
             b.Property(x => x.BaseCurrency).HasMaxLength(3).IsRequired();
+            b.Ignore(x => x.EnabledModules);
+            b.Property<List<string>>("_enabledModules")
+                .HasColumnName("enabled_modules")
+                .HasConversion(stringListConverter)
+                .Metadata.SetValueComparer(stringListComparer);
             b.HasIndex(x => x.Code).IsUnique();
         });
-
-        var permissionsConverter = new ValueConverter<List<string>, string>(
-            v => JsonSerializer.Serialize(v, JsonOpts),
-            v => JsonSerializer.Deserialize<List<string>>(v, JsonOpts) ?? new List<string>());
-
-        var permissionsComparer = new ValueComparer<List<string>>(
-            (a, b) => a != null && b != null && a.SequenceEqual(b),
-            c => c.Aggregate(0, (h, v) => HashCode.Combine(h, v.GetHashCode())),
-            c => c.ToList());
 
         modelBuilder.Entity<Role>(b =>
         {
@@ -57,8 +62,8 @@ public sealed class IdentityDbContext(
             b.Ignore(x => x.Permissions);
             b.Property<List<string>>("_permissions")
                 .HasColumnName("permissions")
-                .HasConversion(permissionsConverter)
-                .Metadata.SetValueComparer(permissionsComparer);
+                .HasConversion(stringListConverter)
+                .Metadata.SetValueComparer(stringListComparer);
             b.HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
         });
 
@@ -78,6 +83,7 @@ public sealed class IdentityDbContext(
         {
             b.ToTable("user_roles");
             b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
             b.HasIndex(x => new { x.UserId, x.RoleId }).IsUnique();
         });
     }

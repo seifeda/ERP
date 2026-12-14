@@ -69,6 +69,37 @@ public sealed class CreateUserHandler(IIdentityDbContext db, ITenantContext tena
 
 public sealed record GetUsersQuery : IQuery<IReadOnlyList<UserDto>>;
 
+public sealed record AssignRoleToUserCommand(Guid UserId, Guid RoleId) : ICommand;
+
+public sealed class AssignRoleToUserHandler(IIdentityDbContext db, ITenantContext tenantContext)
+    : IRequestHandler<AssignRoleToUserCommand, Result>
+{
+    public async Task<Result> Handle(AssignRoleToUserCommand request, CancellationToken ct)
+    {
+        var user = await db.Users.Include(u => u.Roles).FirstOrDefaultAsync(u => u.Id == request.UserId, ct);
+        if (user is null)
+        {
+            return Error.NotFound("identity.user.not_found", "User was not found.");
+        }
+
+        var role = await db.Roles.FirstOrDefaultAsync(r => r.Id == request.RoleId, ct);
+        if (role is null)
+        {
+            return Error.NotFound("identity.role.not_found", "Role was not found.");
+        }
+
+        var res = user.AssignRole(role.Id);
+        if (res.IsFailure)
+        {
+            return res;
+        }
+
+        db.StageIntegrationEvent(new UserAssignedToRole(tenantContext.TenantId, user.Id, role.Id, role.Name));
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
 public sealed class GetUsersHandler(IIdentityDbContext db)
     : IRequestHandler<GetUsersQuery, Result<IReadOnlyList<UserDto>>>
 {

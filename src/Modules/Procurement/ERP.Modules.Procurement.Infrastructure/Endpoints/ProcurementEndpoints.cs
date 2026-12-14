@@ -49,5 +49,15 @@ public static class ProcurementEndpoints
             (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/procurement/receipts/{dto.Id}"))
             .WithName("ReceiveGoods")
             .RequirePermission(ProcurementPermissions.ReceiptsWrite);
+
+        group.MapGet("/invoices", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetSupplierInvoicesQuery(), ct)).ToHttpResult())
+            .WithName("GetSupplierInvoices")
+            .RequirePermission(ProcurementPermissions.InvoicesRead);
+
+        group.MapPost("/invoices", async (RecordSupplierInvoiceCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/procurement/invoices/{dto.Id}"))
+            .WithName("RecordSupplierInvoice")
+            .RequirePermission(ProcurementPermissions.InvoicesWrite);
     }
 }

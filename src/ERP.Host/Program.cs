@@ -3,6 +3,7 @@ using ERP.BuildingBlocks;
 using ERP.BuildingBlocks.Modules;
 using ERP.BuildingBlocks.Security;
 using ERP.Host.Components;
+using ERP.Host.Security;
 using ERP.Modules.Finance.Infrastructure;
 using ERP.Modules.Finance.Infrastructure.Persistence;
 using ERP.Modules.Finance.UI.Pages;
@@ -240,6 +241,38 @@ app.UseAntiforgery();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<TenantModuleMiddleware>();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/dev/switch-context", (
+        HttpContext ctx,
+        string? userId,
+        string? name,
+        string? permissions,
+        Guid? tenantId,
+        string? tenantCode,
+        string? returnUrl) =>
+    {
+        var cookieOpts = new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/" };
+        void SetOrDelete(string key, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) ctx.Response.Cookies.Delete(key);
+            else ctx.Response.Cookies.Append(key, value, cookieOpts);
+        }
+
+        SetOrDelete("erp_dev_user", userId);
+        SetOrDelete("erp_dev_name", name);
+        SetOrDelete("erp_dev_permissions", permissions);
+        SetOrDelete("erp_dev_tenant", tenantId?.ToString());
+        SetOrDelete("erp_dev_tenant_code", tenantCode);
+
+        var target = !string.IsNullOrWhiteSpace(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//", StringComparison.Ordinal)
+            ? returnUrl
+            : "/";
+        return Results.LocalRedirect(target);
+    }).AllowAnonymous();
+}
 
 // OpenAPI + Scalar API docs
 app.MapOpenApi();

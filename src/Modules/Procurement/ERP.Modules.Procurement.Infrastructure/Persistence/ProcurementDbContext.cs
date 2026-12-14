@@ -18,6 +18,7 @@ public sealed class ProcurementDbContext(
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
+    public DbSet<SupplierInvoice> SupplierInvoices => Set<SupplierInvoice>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -64,6 +65,29 @@ public sealed class ProcurementDbContext(
             b.Property(x => x.QuantityReceived).HasPrecision(19, 4);
             b.Property(x => x.TotalValue).HasPrecision(19, 4);
             b.HasIndex(x => new { x.TenantId, x.ReceiptNumber }).IsUnique();
+        });
+
+        modelBuilder.Entity<SupplierInvoice>(b =>
+        {
+            b.ToTable("supplier_invoices");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.InvoiceNumber).HasMaxLength(80).IsRequired();
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.MatchStatus).HasConversion<string>().HasMaxLength(24).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.VendorId, x.InvoiceNumber }).IsUnique();
+            b.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.SupplierInvoiceId).OnDelete(DeleteBehavior.Cascade);
+            b.Navigation(x => x.Lines).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<SupplierInvoiceLine>(b =>
+        {
+            b.ToTable("supplier_invoice_lines");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.ItemLabel).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(19, 4);
+            b.Property(x => x.UnitPrice).HasPrecision(19, 4);
+            b.Property(x => x.ReceivedQuantityAvailable).HasPrecision(19, 4);
+            b.Property(x => x.ExpectedUnitPrice).HasPrecision(19, 4);
         });
     }
 }

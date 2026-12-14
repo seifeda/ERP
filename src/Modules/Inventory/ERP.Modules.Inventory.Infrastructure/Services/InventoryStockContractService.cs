@@ -51,7 +51,7 @@ public sealed class InventoryStockContractService(
             return Error.Validation("inventory.serial.whole_units", "Serial-tracked items can only be reserved in whole units.");
         var balances = await db.StockBalances
             .Where(b => b.StockItemId == stockItemId && b.WarehouseId == warehouseId && b.BinCode == "DEFAULT"
-                && b.QtyAvailable > 0 && (b.ExpirationDate == null || b.ExpirationDate >= today))
+                && b.QtyOnHand - b.QtyReserved > 0 && (b.ExpirationDate == null || b.ExpirationDate >= today))
             .OrderBy(b => b.ExpirationDate == null)
             .ThenBy(b => b.ExpirationDate)
             .ToListAsync(ct);

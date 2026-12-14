@@ -10,6 +10,7 @@ public interface IProcurementDbContext
     DbSet<Vendor> Vendors { get; }
     DbSet<PurchaseOrder> PurchaseOrders { get; }
     DbSet<GoodsReceipt> GoodsReceipts { get; }
+    DbSet<SupplierInvoice> SupplierInvoices { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
