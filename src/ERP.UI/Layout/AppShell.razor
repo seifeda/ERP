@@ -1,3 +1,5 @@
+@inject NavigationManager Nav
+
 <div class="erp-shell">
   <aside class="erp-rail @(_mobileNavOpen ? "open" : string.Empty)" aria-label="Primary navigation">
     <a class="erp-rail__brand" href="/" style="text-decoration:none;">
@@ -16,39 +18,51 @@
              @bind:event="oninput" />
     </div>
 
-    <nav class="erp-rail__nav">
+    <nav class="erp-rail__nav" style="gap:var(--space-2);">
       @if (string.IsNullOrWhiteSpace(_navFilter))
       {
-        <div>
+        <div style="margin-bottom:var(--space-2);">
           <div class="erp-rail__group-label">Workspace</div>
           <NavLink class="erp-rail__link" href="/" Match="NavLinkMatch.All" @onclick="CloseMobile">
             <Icon Name="home" Size="16" />
             <span class="erp-rail__label">Overview</span>
           </NavLink>
+          @if (HasSelfCareAccess)
+          {
+            <NavLink class="erp-rail__link" href="/self-service" @onclick="CloseMobile">
+              <Icon Name="user" Size="16" />
+              <span class="erp-rail__label">Employee Self-Care</span>
+            </NavLink>
+          }
         </div>
+        <div class="erp-rail__group-label">Modules</div>
       }
 
       @foreach (var module in FilteredModules)
       {
-        var isCollapsed = string.IsNullOrWhiteSpace(_navFilter) && _collapsedGroups.Contains(module.Name);
+        var isExpanded = !string.IsNullOrWhiteSpace(_navFilter) || _expandedGroups.Contains(module.Name);
         <div>
           <button type="button"
                   class="erp-rail__group-btn"
-                  aria-expanded="@(!isCollapsed)"
+                  aria-expanded="@isExpanded"
                   @onclick="() => ToggleGroup(module.Name)">
-            <span>@module.Name</span>
-            <Icon Name="@(isCollapsed ? "chevron-right" : "chevron-down")" Size="13" />
+            <span class="erp-rail__group-title">
+              <Icon Name="@module.Icon" Size="15" />
+              <span>@module.Name</span>
+            </span>
+            <Icon Name="@(isExpanded ? "chevron-down" : "chevron-right")" Size="14" />
           </button>
 
-          @if (!isCollapsed)
+          @if (isExpanded)
           {
-            @foreach (var item in module.Navigation)
-            {
-              <NavLink class="erp-rail__link" href="@item.Href" @onclick="CloseMobile">
-                <Icon Name="@module.Icon" Size="15" />
-                <span class="erp-rail__label">@item.Label</span>
-              </NavLink>
-            }
+            <div class="erp-rail__sublinks">
+              @foreach (var item in module.Navigation)
+              {
+                <NavLink class="erp-rail__sublink" href="@item.Href" @onclick="CloseMobile">
+                  <span>@item.Label</span>
+                </NavLink>
+              }
+            </div>
           }
         </div>
       }
@@ -92,13 +106,32 @@
 @code {
   private bool _mobileNavOpen;
   private string _navFilter = string.Empty;
-  private readonly HashSet<string> _collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
+  private readonly HashSet<string> _expandedGroups = new(StringComparer.OrdinalIgnoreCase);
 
   [Parameter] public IReadOnlyList<ModuleDescriptor> Modules { get; set; } = [];
   [Parameter] public string UserDisplayName { get; set; } = "User";
   [Parameter] public string TenantCode { get; set; } = "default";
   [Parameter] public RenderFragment? TopbarActions { get; set; }
   [Parameter] public RenderFragment? ChildContent { get; set; }
+
+  private bool HasSelfCareAccess =>
+    Modules.Any(m => m.Navigation.Any(n => string.Equals(n.Href, "/self-service", StringComparison.OrdinalIgnoreCase)));
+
+  protected override void OnParametersSet()
+  {
+    var relative = "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimStart('/');
+    var activeModule = Modules.FirstOrDefault(m =>
+      m.Navigation.Any(n => relative.StartsWith(n.Href, StringComparison.OrdinalIgnoreCase)));
+
+    if (activeModule is not null)
+    {
+      _expandedGroups.Add(activeModule.Name);
+    }
+    else if (_expandedGroups.Count == 0 && Modules.Count <= 3)
+    {
+      foreach (var m in Modules) _expandedGroups.Add(m.Name);
+    }
+  }
 
   private IEnumerable<ModuleDescriptor> FilteredModules
   {
@@ -131,8 +164,8 @@
 
   private void ToggleGroup(string name)
   {
-    if (!_collapsedGroups.Add(name))
-      _collapsedGroups.Remove(name);
+    if (!_expandedGroups.Add(name))
+      _expandedGroups.Remove(name);
   }
 
   private void ToggleMobile() => _mobileNavOpen = !_mobileNavOpen;
