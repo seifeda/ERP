@@ -26,6 +26,7 @@
         <option value="approver-proc">Procurement Approver</option>
         <option value="hr-officer">HR Officer</option>
         <option value="hr-manager">HR Manager</option>
+        <option value="emp-self">Employee (Self-Care)</option>
       </select>
     }
   </TopbarActions>
@@ -75,6 +76,7 @@
       "approver-proc" => ("approver-proc", "Procurement Approver", "procurement.vendors.read,procurement.orders.read,procurement.orders.approve,procurement.invoices.read"),
       "hr-officer" => ("hr-officer", "HR Officer", "hr.employees.read,hr.employees.write,hr.leave.read,hr.leave.write,hr.attendance.read"),
       "hr-manager" => ("hr-manager", "HR Manager", "hr.employees.read,hr.employees.write,hr.leave.read,hr.leave.approve,hr.payroll.read,hr.payroll.run"),
+      "emp-self" => ("emp-self", "Employee (Self-Care)", "hr.self_service.access,hr.attendance.self"),
       _ => ("dev-admin", "Seife (Dev Admin)", "*")
     };
 

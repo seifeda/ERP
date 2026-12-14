@@ -98,6 +98,29 @@
       </ChildContent>
     </DataTable>
   </Panel>
+
+  <Panel Title="Employee profile update requests (Self-Care review)">
+    <DataTable TItem="ProfileUpdateRequestDto" Items="_profileRequests" Loading="_loading" EmptyTitle="No profile update requests" EmptyDescription="Employee-submitted profile correction requests appear here for HR review.">
+      <ChildContent>
+        <DataColumn TItem="ProfileUpdateRequestDto" Title="Employee">@context.EmployeeName</DataColumn>
+        <DataColumn TItem="ProfileUpdateRequestDto" Title="Field"><strong>@context.FieldName</strong></DataColumn>
+        <DataColumn TItem="ProfileUpdateRequestDto" Title="Current → Requested">@context.CurrentValue → <strong>@context.RequestedValue</strong></DataColumn>
+        <DataColumn TItem="ProfileUpdateRequestDto" Title="Reason">@context.Reason</DataColumn>
+        <DataColumn TItem="ProfileUpdateRequestDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == ProfileUpdateRequestStatus.Approved ? "success" : context.Status == ProfileUpdateRequestStatus.Rejected ? "danger" : "warning")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="ProfileUpdateRequestDto" Title="Action">
+          @if (context.Status == ProfileUpdateRequestStatus.Pending)
+          {
+            <div style="display:flex; gap:var(--space-1);">
+              <Button Variant="primary" Size="sm" OnClick="() => ReviewProfileReqAsync(context.Id, true)">Approve</Button>
+              <Button Variant="secondary" Size="sm" OnClick="() => ReviewProfileReqAsync(context.Id, false)">Reject</Button>
+            </div>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
 </div>
 
 @code {
@@ -105,6 +128,7 @@
   private List<PerformanceReviewDto>? _reviews;
   private List<TrainingEnrollmentDto>? _trainings;
   private List<BenefitEnrollmentDto>? _benefits;
+  private List<ProfileUpdateRequestDto>? _profileRequests;
   private bool _loading = true, _saving;
   private string? _error;
 
@@ -123,6 +147,7 @@
     var r = await Sender.Send(new GetPerformanceReviewsQuery()); if (r.IsSuccess) _reviews = r.Value.ToList();
     var t = await Sender.Send(new GetTrainingEnrollmentsQuery()); if (t.IsSuccess) _trainings = t.Value.ToList();
     var b = await Sender.Send(new GetBenefitEnrollmentsQuery()); if (b.IsSuccess) _benefits = b.Value.ToList();
+    var p = await Sender.Send(new GetProfileUpdateRequestsQuery()); if (p.IsSuccess) _profileRequests = p.Value.ToList();
     _loading = false;
   }
 
@@ -161,5 +186,13 @@
     if (res.IsSuccess) { Toasts.Success("Benefit enrolled"); _planName = string.Empty; await LoadAsync(); }
     else _error = res.Error.Message;
     _saving = false;
+  }
+
+  private async Task ReviewProfileReqAsync(Guid id, bool approve)
+  {
+    _error = null;
+    var res = await Sender.Send(new ReviewProfileUpdateRequestCommand(id, approve));
+    if (res.IsSuccess) { Toasts.Success(approve ? "Profile update approved & applied" : "Profile update rejected"); await LoadAsync(); }
+    else _error = res.Error.Message;
   }
 }

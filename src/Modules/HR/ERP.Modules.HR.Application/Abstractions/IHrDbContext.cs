@@ -41,6 +41,7 @@ public interface IHrDbContext
     DbSet<PerformanceReview> PerformanceReviews { get; }
     DbSet<TrainingEnrollment> TrainingEnrollments { get; }
     DbSet<BenefitEnrollment> BenefitEnrollments { get; }
+    DbSet<ProfileUpdateRequest> ProfileUpdateRequests { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

@@ -251,6 +251,25 @@ public static class HrEndpoints
         group.MapPost("/benefits", async (EnrollBenefitCommand command, ISender sender, CancellationToken ct) =>
             (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/benefits/{dto.Id}"))
             .RequirePermission(HrPermissions.EmployeesWrite);
+
+        // Employee Self-Care (all self-service endpoints organized together)
+        group.MapGet("/self-service/me", async (ERP.SharedKernel.Abstractions.ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetMySelfCarePortalQuery(user.UserId), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.SelfServiceAccess);
+        group.MapPost("/self-service/me/leaves", async (SubmitMyLeaveRequest body, ERP.SharedKernel.Abstractions.ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new SubmitMyLeaveCommand(user.UserId, body.LeaveType, body.StartDate, body.EndDate), ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/leaves/{dto.Id}"))
+            .RequirePermission(HrPermissions.SelfServiceAccess);
+        group.MapPost("/self-service/me/profile-requests", async (SubmitProfileUpdateRequest body, ERP.SharedKernel.Abstractions.ICurrentUser user, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new SubmitProfileUpdateRequestCommand(user.UserId, body.FieldName, body.RequestedValue, body.Reason), ct)).ToCreatedHttpResult(dto => $"/api/v1/hr/profile-requests/{dto.Id}"))
+            .RequirePermission(HrPermissions.SelfServiceAccess);
+
+        // HR Admin Review of Employee Profile Update Requests
+        group.MapGet("/profile-requests", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetProfileUpdateRequestsQuery(), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeesRead);
+        group.MapPost("/profile-requests/{id:guid}/review", async (Guid id, ReviewProfileUpdateRequest body, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ReviewProfileUpdateRequestCommand(id, body.Approve, body.ReviewNotes), ct)).ToHttpResult())
+            .RequirePermission(HrPermissions.EmployeesWrite);
     }
 }
 
@@ -276,3 +295,6 @@ public sealed record AddEmergencyContactRequest(string Name, string Relationship
 public sealed record RegisterEmployeeDocumentRequest(string DocumentType, string FileName, string StorageKey, DateOnly? ExpiresOn);
 public sealed record AddEmployeeContractRequest(string ContractNumber, string ContractType, DateOnly StartDate, DateOnly? EndDate, string DocumentStorageKey);
 public sealed record AddDisciplinaryActionRequest(string ActionType, string Description, DateOnly DecisionDate, DateOnly? ReviewDate, string Outcome);
+public sealed record SubmitMyLeaveRequest(string LeaveType, DateOnly StartDate, DateOnly EndDate);
+public sealed record SubmitProfileUpdateRequest(string FieldName, string RequestedValue, string Reason);
+public sealed record ReviewProfileUpdateRequest(bool Approve, string? ReviewNotes = null);
