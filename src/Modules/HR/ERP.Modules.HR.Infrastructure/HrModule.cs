@@ -31,7 +31,7 @@ public sealed class HrModule : IModule
             new("Organization structure", "/hr/organization", HrPermissions.OrganizationRead),
             new("Leave requests", "/hr/leaves", HrPermissions.EmployeesRead),
             new("Attendance & shifts", "/hr/attendance", HrPermissions.AttendancePolicyWrite),
-            new("My attendance", "/self-service/attendance", HrPermissions.AttendanceSelf),
+            new("Employee Self-Care", "/self-service", HrPermissions.SelfServiceAccess),
             new("Recruitment", "/hr/recruitment", HrPermissions.RecruitmentRead),
             new("Talent & benefits", "/hr/talent", HrPermissions.EmployeesRead),
             new("Payroll runs", "/hr/payroll", HrPermissions.PayrollRun)
@@ -117,6 +117,11 @@ public sealed class HrModule : IModule
         services.AddScoped<IRequestHandler<GetTrainingEnrollmentsQuery, Result<IReadOnlyList<TrainingEnrollmentDto>>>, GetTrainingEnrollmentsHandler>();
         services.AddScoped<IRequestHandler<EnrollBenefitCommand, Result<BenefitEnrollmentDto>>, EnrollBenefitHandler>();
         services.AddScoped<IRequestHandler<GetBenefitEnrollmentsQuery, Result<IReadOnlyList<BenefitEnrollmentDto>>>, GetBenefitEnrollmentsHandler>();
+        services.AddScoped<IRequestHandler<GetMySelfCarePortalQuery, Result<SelfCarePortalDto>>, GetMySelfCarePortalHandler>();
+        services.AddScoped<IRequestHandler<SubmitMyLeaveCommand, Result<LeaveRequestDto>>, SubmitMyLeaveHandler>();
+        services.AddScoped<IRequestHandler<SubmitProfileUpdateRequestCommand, Result<ProfileUpdateRequestDto>>, SubmitProfileUpdateRequestHandler>();
+        services.AddScoped<IRequestHandler<GetProfileUpdateRequestsQuery, Result<IReadOnlyList<ProfileUpdateRequestDto>>>, GetProfileUpdateRequestsHandler>();
+        services.AddScoped<IRequestHandler<ReviewProfileUpdateRequestCommand, Result>, ReviewProfileUpdateRequestHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

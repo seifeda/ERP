@@ -60,6 +60,75 @@ public sealed class Stage4HrProjectsSupportAssetsTests(ErpWebFactory factory) : 
     }
 
     [Fact]
+    public async Task EmployeeSelfCare_ProfileLeaveBenefitsAndUpdateRequestFlow_WorksEndToEnd()
+    {
+        var hrAdmin = factory.CreateClient();
+        hrAdmin.DefaultRequestHeaders.Add("X-Dev-User", "hr-admin-sc");
+
+        var empUserId = $"emp-self-{Guid.NewGuid():N}"[..16];
+        var emp = await (await hrAdmin.PostAsJsonAsync("/api/v1/hr/employees", new
+        {
+            EmpCode = $"SC-{Guid.NewGuid():N}"[..10],
+            FullName = "Meron SelfCare",
+            Email = $"meron-{Guid.NewGuid():N}@erp.local",
+            BaseMonthlySalary = 4200m,
+            HireDate = "2026-01-01"
+        })).Content.ReadFromJsonAsync<IdDto>();
+
+        // Link employee to login identity & enroll a benefit
+        (await hrAdmin.PutAsJsonAsync($"/api/v1/hr/employees/{emp!.Id}/identity-account", new { IdentityUserId = empUserId })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await hrAdmin.PostAsJsonAsync("/api/v1/hr/benefits", new
+        {
+            EmployeeId = emp.Id,
+            PlanName = "Medical Plus",
+            EmployerContribution = 250m,
+            EmployeeContribution = 50m,
+            EffectiveDate = "2026-01-01"
+        })).StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // Act as the employee (only Self-Care permissions)
+        var empClient = factory.CreateClient();
+        empClient.DefaultRequestHeaders.Add("X-Dev-User", empUserId);
+        empClient.DefaultRequestHeaders.Add("X-Dev-Permissions", "hr.self_service.access,hr.attendance.self");
+
+        // 1. Submit self-service leave request
+        var leaveRes = await empClient.PostAsJsonAsync("/api/v1/hr/self-service/me/leaves", new
+        {
+            LeaveType = "Annual",
+            StartDate = "2026-12-22",
+            EndDate = "2026-12-24"
+        });
+        leaveRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        // 2. Submit profile update request (phone correction)
+        var reqRes = await empClient.PostAsJsonAsync("/api/v1/hr/self-service/me/profile-requests", new
+        {
+            FieldName = "Phone",
+            RequestedValue = "+251-911-555000",
+            Reason = "New company mobile number"
+        });
+        reqRes.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var profileReq = await reqRes.Content.ReadFromJsonAsync<ProfileUpdateRequestDto>();
+        profileReq.ShouldNotBeNull();
+
+        // 3. HR approves the profile update request -> automatically updates employee phone!
+        var reviewRes = await hrAdmin.PostAsJsonAsync($"/api/v1/hr/profile-requests/{profileReq.Id}/review", new
+        {
+            Approve = true,
+            ReviewNotes = "Verified with IT"
+        });
+        reviewRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // 4. Fetch unified Self-Care portal and verify profile, leave, benefits, and approved request
+        var portal = await empClient.GetFromJsonAsync<SelfCarePortalDto>("/api/v1/hr/self-service/me");
+        portal.ShouldNotBeNull();
+        portal.Profile.Phone.ShouldBe("+251-911-555000");
+        portal.LeaveRequests.Count.ShouldBe(1);
+        portal.Benefits.ShouldContain(b => b.PlanName == "Medical Plus");
+        portal.ProfileUpdateRequests.ShouldContain(r => r.Id == profileReq.Id && r.Status == ERP.Modules.HR.Domain.People.ProfileUpdateRequestStatus.Approved);
+    }
+
+    [Fact]
     public async Task ProjectsWbsTasksTimeTrackingAndFinanceArBilling_WorkEndToEnd()
     {
         var client = factory.CreateClient();

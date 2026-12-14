@@ -49,6 +49,7 @@ public sealed class HrDbContext(
     public DbSet<PerformanceReview> PerformanceReviews => Set<PerformanceReview>();
     public DbSet<TrainingEnrollment> TrainingEnrollments => Set<TrainingEnrollment>();
     public DbSet<BenefitEnrollment> BenefitEnrollments => Set<BenefitEnrollment>();
+    public DbSet<ProfileUpdateRequest> ProfileUpdateRequests => Set<ProfileUpdateRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -313,6 +314,18 @@ public sealed class HrDbContext(
             b.Property(x => x.PlanName).HasMaxLength(150).IsRequired();
             b.Property(x => x.EmployerContribution).HasPrecision(19, 4);
             b.Property(x => x.EmployeeContribution).HasPrecision(19, 4);
+        });
+
+        modelBuilder.Entity<ProfileUpdateRequest>(b =>
+        {
+            b.ToTable("profile_update_requests"); b.HasKey(x => x.Id);
+            b.Property(x => x.FieldName).HasMaxLength(64).IsRequired();
+            b.Property(x => x.CurrentValue).HasMaxLength(300).IsRequired();
+            b.Property(x => x.RequestedValue).HasMaxLength(300).IsRequired();
+            b.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+            b.Property(x => x.ReviewedBy).HasMaxLength(128);
+            b.Property(x => x.ReviewNotes).HasMaxLength(500);
+            b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.Status });
         });
     }
 }

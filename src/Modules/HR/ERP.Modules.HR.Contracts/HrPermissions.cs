@@ -9,6 +9,7 @@ public static class HrPermissions
     public const string AttendanceWrite = "hr.attendance.write";
     public const string AttendancePolicyWrite = "hr.attendance.policy.write";
     public const string AttendanceSelf = "hr.attendance.self";
+    public const string SelfServiceAccess = "hr.self_service.access";
     public const string ShiftsWrite = "hr.shifts.write";
     public const string OvertimeApprove = "hr.overtime.approve";
     public const string FlexibleWorkApprove = "hr.flexible_work.approve";
