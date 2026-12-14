@@ -1,14 +1,41 @@
 @page "/"
+@using ERP.Modules.Identity.Contracts
 @inject IEnumerable<ModuleDescriptor> Modules
+@inject ICurrentUser CurrentUser
+@inject ITenantContext TenantContext
+@inject ITenantAccessContract TenantAccess
 
 <PageTitle>Overview — Ledger ERP</PageTitle>
 
 <PageHeader Title="Workspace overview"
-            Description="Active ERP modules, quick entry points, and system links for this company." />
+            Description="Active ERP modules, quick entry points, and governance status for your organization." />
+
+<section class="erp-kpi-strip" aria-label="Workspace summary">
+  <div class="erp-kpi-item">
+    <div class="erp-kpi-label"><Icon Name="layers" Size="14" /> Active modules</div>
+    <div class="erp-kpi-value">@_visibleModules.Count</div>
+    <div class="erp-kpi-sub">Entitled for @TenantContext.TenantCode</div>
+  </div>
+  <div class="erp-kpi-item">
+    <div class="erp-kpi-label"><Icon Name="book" Size="14" /> Available views</div>
+    <div class="erp-kpi-value">@_visibleModules.Sum(m => m.Navigation.Count)</div>
+    <div class="erp-kpi-sub">Permitted for your role</div>
+  </div>
+  <div class="erp-kpi-item">
+    <div class="erp-kpi-label"><Icon Name="shield" Size="14" /> Maker-Checker</div>
+    <div class="erp-kpi-value">@(_makerCheckerEnabled ? "Enforced" : "Off")</div>
+    <div class="erp-kpi-sub">Dual-control approval policy</div>
+  </div>
+  <div class="erp-kpi-item">
+    <div class="erp-kpi-label"><Icon Name="user" Size="14" /> Signed in as</div>
+    <div class="erp-kpi-value" style="font-size:var(--text-lg);">@CurrentUser.DisplayName</div>
+    <div class="erp-kpi-sub mono">@CurrentUser.UserId</div>
+  </div>
+</section>
 
 <Panel Title="Active modules">
   <div style="display:flex; flex-direction:column; gap:var(--space-4);">
-    @foreach (var module in Modules.OrderBy(m => m.Order))
+    @foreach (var module in _visibleModules)
     {
       <div style="display:flex; align-items:center; justify-content:space-between; gap:var(--space-4); flex-wrap:wrap; padding-bottom:var(--space-3); border-bottom:1px solid var(--color-border);">
         <div style="display:flex; align-items:center; gap:var(--space-3);">
@@ -39,3 +66,31 @@
     <a href="/health/live" target="_blank" class="erp-btn erp-btn--secondary erp-btn--sm">Liveness check</a>
   </div>
 </Panel>
+
+@code {
+  private IReadOnlyList<ModuleDescriptor> _visibleModules = [];
+  private bool _makerCheckerEnabled = true;
+
+  protected override async Task OnInitializedAsync()
+  {
+    _makerCheckerEnabled = await TenantAccess.IsMakerCheckerEnabledAsync(TenantContext.TenantId);
+    var enabled = await TenantAccess.GetEnabledModulesAsync(TenantContext.TenantId);
+    var allowAll = enabled.Contains("*");
+
+    var filtered = new List<ModuleDescriptor>();
+    foreach (var mod in Modules.OrderBy(m => m.Order))
+    {
+      var isIdentity = string.Equals(mod.Name, "Identity", StringComparison.OrdinalIgnoreCase);
+      if (!isIdentity && !allowAll && !enabled.Contains(mod.Name)) continue;
+
+      var permittedNav = mod.Navigation
+        .Where(item => string.IsNullOrWhiteSpace(item.RequiredPermission) || CurrentUser.HasPermission(item.RequiredPermission))
+        .ToList();
+
+      if (permittedNav.Count > 0)
+        filtered.Add(mod with { Navigation = permittedNav });
+    }
+
+    _visibleModules = filtered;
+  }
+}

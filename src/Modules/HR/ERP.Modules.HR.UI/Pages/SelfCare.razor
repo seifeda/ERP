@@ -1,96 +1,251 @@
 @page "/self-service"
 @attribute [Authorize(Policy = "perm:hr.self_service.access")]
 @rendermode InteractiveServer
+@implements IAsyncDisposable
 @inject ISender Sender
 @inject ToastService Toasts
 @inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>Employee Self-Care — Ledger ERP</PageTitle>
 
-<PageHeader Title="Employee Self-Care"
-            Description="Manage your attendance by assigned shift, request leave, review your profile & request corrections, and check your benefits — all in one place." />
-
-@if (!string.IsNullOrWhiteSpace(_error))
+@if (_loading)
 {
-  <Banner Tone="warning" Title="Notice">@_error</Banner>
+  <PageHeader Title="Employee Self-Care" Description="Loading your personal workspace..." />
+  <Panel>
+    <Skeleton />
+  </Panel>
 }
-
-@if (_portal is not null)
+else if (_portal is null)
 {
-  <div style="display:flex; gap:var(--space-2); margin-bottom:var(--space-4); flex-wrap:wrap;">
-    <Button Variant="@(_tab == "attendance" ? "primary" : "secondary")" OnClick='() => _tab = "attendance"'>Attendance & Shift</Button>
-    <Button Variant="@(_tab == "leave" ? "primary" : "secondary")" OnClick='() => _tab = "leave"'>Leave & Balances</Button>
-    <Button Variant="@(_tab == "profile" ? "primary" : "secondary")" OnClick='() => _tab = "profile"'>My Profile & Requests</Button>
-    <Button Variant="@(_tab == "benefits" ? "primary" : "secondary")" OnClick='() => _tab = "benefits"'>My Benefits</Button>
+  <PageHeader Title="Employee Self-Care"
+              Description="Your personal hub for attendance, leave, profile corrections, and benefits." />
+  <Panel>
+    <EmptyState Title="Employee profile not linked"
+                Description="@(_error ?? "Your login account is not yet linked to an employee record. Ask HR to link your identity account in HR → Employees.")">
+      <Action>
+        <div style="display:flex; gap:var(--space-2); justify-content:center; flex-wrap:wrap;">
+          <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Retry</Button>
+          <a href="/hr/employees" class="erp-btn erp-btn--primary">Open HR Employees</a>
+        </div>
+      </Action>
+    </EmptyState>
+  </Panel>
+}
+else
+{
+  <PageHeader Title="@($"Welcome, {_portal.Profile.FullName}")"
+              Description="@($"{_portal.Profile.EmpCode} · {_portal.Profile.PositionTitle} · {_portal.Profile.UnitName}")">
+    <Actions>
+      <StatusBadge Tone="@(_portal.Profile.Status == EmployeeStatus.Active ? "success" : "neutral")"
+                   Label="@_portal.Profile.Status.ToString()" />
+      <Button Variant="secondary" Size="sm" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+    </Actions>
+  </PageHeader>
+
+  @if (!string.IsNullOrWhiteSpace(_error))
+  {
+    <Banner Tone="warning" Title="Action notice">@_error</Banner>
+  }
+
+  <!-- Flat Hairline KPI Summary Strip -->
+  <section class="erp-kpi-strip" aria-label="Self-care summary">
+    <div class="erp-kpi-item">
+      <div class="erp-kpi-label"><Icon Name="clock" Size="14" /> Today's shift</div>
+      <div class="erp-kpi-value">@ShiftStatusHeadline</div>
+      <div class="erp-kpi-sub">@ShiftSubLabel</div>
+    </div>
+    <div class="erp-kpi-item">
+      <div class="erp-kpi-label"><Icon Name="calendar" Size="14" /> Leave available</div>
+      <div class="erp-kpi-value">@TotalLeaveAvailable.ToString("N1") <span style="font-size:var(--text-sm); font-weight:500; color:var(--color-text-muted);">days</span></div>
+      <div class="erp-kpi-sub">@PendingLeaveCount pending request@(PendingLeaveCount == 1 ? "" : "s")</div>
+    </div>
+    <div class="erp-kpi-item">
+      <div class="erp-kpi-label"><Icon Name="heart" Size="14" /> Active benefits</div>
+      <div class="erp-kpi-value">@_portal.Benefits.Count <span style="font-size:var(--text-sm); font-weight:500; color:var(--color-text-muted);">plan@(_portal.Benefits.Count == 1 ? "" : "s")</span></div>
+      <div class="erp-kpi-sub">Employer share: @TotalEmployerBenefits.ToString("N2") / mo</div>
+    </div>
+    <div class="erp-kpi-item">
+      <div class="erp-kpi-label"><Icon Name="user" Size="14" /> Profile updates</div>
+      <div class="erp-kpi-value">@PendingProfileRequests</div>
+      <div class="erp-kpi-sub">Pending HR review</div>
+    </div>
+  </section>
+
+  <!-- Underline Tab Navigation -->
+  <div class="erp-tabs" role="tablist" aria-label="Employee Self-Care sections">
+    <button type="button" role="tab" aria-selected="@(_tab == "attendance")"
+            class="erp-tab @(_tab == "attendance" ? "erp-tab--active" : "")"
+            @onclick='() => _tab = "attendance"'>
+      <Icon Name="clock" Size="15" />
+      <span>Attendance & Shift</span>
+    </button>
+
+    <button type="button" role="tab" aria-selected="@(_tab == "leave")"
+            class="erp-tab @(_tab == "leave" ? "erp-tab--active" : "")"
+            @onclick='() => _tab = "leave"'>
+      <Icon Name="calendar" Size="15" />
+      <span>Leave & Balances</span>
+      @if (_portal.LeaveRequests.Count > 0)
+      {
+        <span class="erp-tab__badge">@_portal.LeaveRequests.Count</span>
+      }
+    </button>
+
+    <button type="button" role="tab" aria-selected="@(_tab == "profile")"
+            class="erp-tab @(_tab == "profile" ? "erp-tab--active" : "")"
+            @onclick='() => _tab = "profile"'>
+      <Icon Name="user" Size="15" />
+      <span>Profile & Requests</span>
+      @if (PendingProfileRequests > 0)
+      {
+        <span class="erp-tab__badge">@PendingProfileRequests</span>
+      }
+    </button>
+
+    <button type="button" role="tab" aria-selected="@(_tab == "benefits")"
+            class="erp-tab @(_tab == "benefits" ? "erp-tab--active" : "")"
+            @onclick='() => _tab = "benefits"'>
+      <Icon Name="heart" Size="15" />
+      <span>My Benefits</span>
+      @if (_portal.Benefits.Count > 0)
+      {
+        <span class="erp-tab__badge">@_portal.Benefits.Count</span>
+      }
+    </button>
   </div>
 
   @if (_tab == "attendance")
   {
-    <Panel Title="Today's shift & attendance">
+    <Panel Title="Shift attendance">
       @if (_portal.Attendance is { } att)
       {
-        <div class="erp-form">
-          <FieldGrid>
-            <FormField Label="Employee">@att.EmployeeName</FormField>
-            <FormField Label="Company time">@att.LocalNow.ToString("yyyy-MM-dd HH:mm:ss") (@att.TimeZoneId)</FormField>
-            <FormField Label="Work date">@(att.WorkDate?.ToString("yyyy-MM-dd") ?? "—")</FormField>
-            <FormField Label="Assigned shift">@(att.ShiftStart?.ToString("HH:mm") ?? "—") – @(att.ShiftEnd?.ToString("HH:mm") ?? "—")</FormField>
-            <FormField Label="Clock in">@(att.ClockInAt?.ToString("HH:mm:ss") ?? "Not clocked in")</FormField>
-            <FormField Label="Clock out">@(att.ClockOutAt?.ToString("HH:mm:ss") ?? "Not clocked out")</FormField>
-          </FieldGrid>
-          <p style="font-size:var(--text-sm); color:var(--color-text-muted);">@att.Message</p>
-          <div style="display:flex; gap:var(--space-2);">
-            @if (att.CanClockIn) { <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockInAsync">Clock in</Button> }
-            @if (att.CanClockOut) { <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockOutAsync">Clock out</Button> }
-            <Button Variant="secondary" OnClick="LoadAsync">Refresh</Button>
+        <div class="erp-clock-hero">
+          <div>
+            <div style="font-size:var(--text-xs); color:var(--color-text-muted); margin-bottom:2px;">
+              Company time · @att.TimeZoneId
+            </div>
+            <div class="erp-clock-time">@att.LocalNow.ToString("HH:mm:ss")</div>
+            <div style="font-size:var(--text-sm); color:var(--color-text-muted); margin-top:4px;">
+              @att.LocalNow.ToString("dddd, dd MMMM yyyy")
+            </div>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap;">
+            @if (att.CanClockIn)
+            {
+              <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockInAsync">Clock in for shift</Button>
+            }
+            @if (att.CanClockOut)
+            {
+              <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockOutAsync">Clock out</Button>
+            }
+            @if (!att.CanClockIn && !att.CanClockOut)
+            {
+              <StatusBadge Tone="@(att.ClockOutAt.HasValue ? "success" : "info")"
+                           Label="@(att.ClockOutAt.HasValue ? "Shift completed" : "Outside clock window")" />
+            }
           </div>
         </div>
+
+        <dl class="erp-dl" style="margin-bottom:var(--space-4);">
+          <div class="erp-dl__item">
+            <dt class="erp-dl__label">Work date</dt>
+            <dd class="erp-dl__value mono">@(att.WorkDate?.ToString("yyyy-MM-dd") ?? "—")</dd>
+          </div>
+          <div class="erp-dl__item">
+            <dt class="erp-dl__label">Assigned shift window</dt>
+            <dd class="erp-dl__value mono">@(att.ShiftStart?.ToString("HH:mm") ?? "—") – @(att.ShiftEnd?.ToString("HH:mm") ?? "—")</dd>
+          </div>
+          <div class="erp-dl__item">
+            <dt class="erp-dl__label">Clocked in at</dt>
+            <dd class="erp-dl__value mono">@(att.ClockInAt?.ToString("HH:mm:ss") ?? "Not clocked in")</dd>
+          </div>
+          <div class="erp-dl__item">
+            <dt class="erp-dl__label">Clocked out at</dt>
+            <dd class="erp-dl__value mono">@(att.ClockOutAt?.ToString("HH:mm:ss") ?? "Not clocked out")</dd>
+          </div>
+        </dl>
+
+        <Banner Tone="@(att.CanClockIn || att.CanClockOut ? "info" : "neutral")" Title="Shift status">
+          @att.Message
+        </Banner>
       }
       else
       {
-        <p style="color:var(--color-text-muted);">No shift schedule or attendance policy is configured yet for your account.</p>
+        <EmptyState Title="No shift schedule assigned"
+                    Description="Ask HR to configure an attendance policy and assign a shift pattern to your employee record." />
       }
     </Panel>
   }
   else if (_tab == "leave")
   {
     <div style="display:flex; flex-direction:column; gap:var(--space-5);">
-      <Panel Title="My leave balances">
-        <DataTable TItem="LeaveBalanceDto" Items="_portal.LeaveBalances" Loading="false" EmptyTitle="No leave balances assigned" EmptyDescription="HR has not yet configured leave entitlements for this year.">
-          <ChildContent>
-            <DataColumn TItem="LeaveBalanceDto" Title="Year"><span class="mono">@context.Year</span></DataColumn>
-            <DataColumn TItem="LeaveBalanceDto" Title="Leave type">@context.LeaveType</DataColumn>
-            <DataColumn TItem="LeaveBalanceDto" Title="Entitled"><span class="mono">@context.EntitledDays.ToString("N1")</span></DataColumn>
-            <DataColumn TItem="LeaveBalanceDto" Title="Used"><span class="mono">@context.UsedDays.ToString("N1")</span></DataColumn>
-            <DataColumn TItem="LeaveBalanceDto" Title="Remaining"><span class="mono"><strong>@context.AvailableDays.ToString("N1")</strong></span></DataColumn>
-          </ChildContent>
-        </DataTable>
+      <Panel Title="Leave balances">
+        <HeaderActions>
+          <Button Variant="primary" Size="sm" IconName="@(_showLeaveForm ? "x" : "plus")" OnClick="() => _showLeaveForm = !_showLeaveForm">
+            @(_showLeaveForm ? "Close form" : "Request leave")
+          </Button>
+        </HeaderActions>
+        <ChildContent>
+          @if (_showLeaveForm)
+          {
+            <div class="erp-form" style="padding-bottom:var(--space-4); margin-bottom:var(--space-4); border-bottom:1px solid var(--color-border);">
+              <FieldGrid>
+                <FormField Label="Leave type" For="sc-lt">
+                  <select id="sc-lt" class="erp-input" @bind="_leaveType">
+                    <option value="Annual">Annual</option>
+                    <option value="Sick">Sick</option>
+                    <option value="Personal">Personal</option>
+                    <option value="Unpaid">Unpaid</option>
+                  </select>
+                </FormField>
+                <FormField Label="Start date" For="sc-ls"><input id="sc-ls" type="date" class="erp-input" @bind="_leaveStart" /></FormField>
+                <FormField Label="End date" For="sc-le"><input id="sc-le" type="date" class="erp-input" @bind="_leaveEnd" /></FormField>
+              </FieldGrid>
+              <div style="display:flex; gap:var(--space-2);">
+                <Button Variant="primary" IconName="check" Loading="_busy" OnClick="SubmitLeaveAsync">Submit request</Button>
+                <Button Variant="secondary" OnClick="() => _showLeaveForm = false">Cancel</Button>
+              </div>
+            </div>
+          }
+
+          <DataTable TItem="LeaveBalanceDto" Items="_portal.LeaveBalances" Loading="false"
+                     EmptyTitle="No leave balances configured"
+                     EmptyDescription="HR has not yet configured leave entitlements for this year.">
+            <ChildContent>
+              <DataColumn TItem="LeaveBalanceDto" Title="Year"><span class="mono">@context.Year</span></DataColumn>
+              <DataColumn TItem="LeaveBalanceDto" Title="Leave type"><strong>@context.LeaveType</strong></DataColumn>
+              <DataColumn TItem="LeaveBalanceDto" Title="Entitled"><span class="mono">@context.EntitledDays.ToString("N1")</span></DataColumn>
+              <DataColumn TItem="LeaveBalanceDto" Title="Used"><span class="mono">@context.UsedDays.ToString("N1")</span></DataColumn>
+              <DataColumn TItem="LeaveBalanceDto" Title="Remaining">
+                <div style="display:flex; flex-direction:column; gap:4px; min-width:120px;">
+                  <span class="mono"><strong>@context.AvailableDays.ToString("N1")</strong> days</span>
+                  @{
+                    var total = context.EntitledDays + context.CarriedDays;
+                    var pct = total > 0m ? Math.Clamp((double)(context.AvailableDays / total) * 100.0, 0, 100) : 0;
+                  }
+                  <div class="erp-meter"><div class="erp-meter__bar" style="width:@($"{pct:F0}%")"></div></div>
+                </div>
+              </DataColumn>
+            </ChildContent>
+          </DataTable>
+        </ChildContent>
       </Panel>
 
-      <Panel Title="Request leave">
-        <div class="erp-form" style="margin-bottom:var(--space-4);">
-          <FieldGrid>
-            <FormField Label="Leave type" For="sc-lt">
-              <select id="sc-lt" class="erp-input" @bind="_leaveType">
-                <option value="Annual">Annual</option>
-                <option value="Sick">Sick</option>
-                <option value="Personal">Personal</option>
-                <option value="Unpaid">Unpaid</option>
-              </select>
-            </FormField>
-            <FormField Label="Start date" For="sc-ls"><input id="sc-ls" type="date" class="erp-input" @bind="_leaveStart" /></FormField>
-            <FormField Label="End date" For="sc-le"><input id="sc-le" type="date" class="erp-input" @bind="_leaveEnd" /></FormField>
-          </FieldGrid>
-          <div><Button Variant="primary" IconName="plus" Loading="_busy" OnClick="SubmitLeaveAsync">Submit leave request</Button></div>
-        </div>
-
-        <DataTable TItem="LeaveRequestDto" Items="_portal.LeaveRequests" Loading="false" EmptyTitle="No leave requests" EmptyDescription="Your submitted leave requests appear here.">
+      <Panel Title="My leave request history" NoPadding="true">
+        <DataTable TItem="LeaveRequestDto" Items="_portal.LeaveRequests" Loading="false"
+                   EmptyTitle="No leave requests yet"
+                   EmptyDescription="Click 'Request leave' above to submit time off for manager approval.">
           <ChildContent>
-            <DataColumn TItem="LeaveRequestDto" Title="Type">@context.LeaveType</DataColumn>
-            <DataColumn TItem="LeaveRequestDto" Title="From">@context.StartDate.ToString("yyyy-MM-dd")</DataColumn>
-            <DataColumn TItem="LeaveRequestDto" Title="To">@context.EndDate.ToString("yyyy-MM-dd")</DataColumn>
+            <DataColumn TItem="LeaveRequestDto" Title="Type"><strong>@context.LeaveType</strong></DataColumn>
+            <DataColumn TItem="LeaveRequestDto" Title="From"><span class="mono">@context.StartDate.ToString("yyyy-MM-dd")</span></DataColumn>
+            <DataColumn TItem="LeaveRequestDto" Title="To"><span class="mono">@context.EndDate.ToString("yyyy-MM-dd")</span></DataColumn>
+            <DataColumn TItem="LeaveRequestDto" Title="Duration">
+              <span class="mono">@(context.EndDate.DayNumber - context.StartDate.DayNumber + 1) day(s)</span>
+            </DataColumn>
             <DataColumn TItem="LeaveRequestDto" Title="Status">
-              <StatusBadge Tone="@(context.Status == LeaveStatus.Approved ? "success" : context.Status == LeaveStatus.Rejected ? "danger" : "info")" Label="@context.Status.ToString()" />
+              <StatusBadge Tone="@(context.Status == LeaveStatus.Approved ? "success" : context.Status == LeaveStatus.Rejected ? "danger" : "warning")"
+                           Label="@context.Status.ToString()" />
             </DataColumn>
           </ChildContent>
         </DataTable>
@@ -101,45 +256,86 @@
   {
     <div style="display:flex; flex-direction:column; gap:var(--space-5);">
       <Panel Title="My profile summary">
-        <FieldGrid>
-          <FormField Label="Employee code"><span class="mono">@_portal.Profile.EmpCode</span></FormField>
-          <FormField Label="Full name">@_portal.Profile.FullName</FormField>
-          <FormField Label="Email"><span class="mono">@_portal.Profile.Email</span></FormField>
-          <FormField Label="Phone">@(string.IsNullOrWhiteSpace(_portal.Profile.Phone) ? "—" : _portal.Profile.Phone)</FormField>
-          <FormField Label="Address">@(string.IsNullOrWhiteSpace(_portal.Profile.Address) ? "—" : _portal.Profile.Address)</FormField>
-          <FormField Label="Organization">@_portal.Profile.OrganizationName / @_portal.Profile.UnitName</FormField>
-          <FormField Label="Position">@_portal.Profile.PositionTitle (@_portal.Profile.EmploymentType)</FormField>
-          <FormField Label="Hire date">@_portal.Profile.HireDate.ToString("yyyy-MM-dd")</FormField>
-        </FieldGrid>
+        <HeaderActions>
+          <Button Variant="primary" Size="sm" IconName="@(_showProfileForm ? "x" : "plus")" OnClick="() => _showProfileForm = !_showProfileForm">
+            @(_showProfileForm ? "Close form" : "Report issue / request update")
+          </Button>
+        </HeaderActions>
+        <ChildContent>
+          <dl class="erp-dl">
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Employee code</dt>
+              <dd class="erp-dl__value mono">@_portal.Profile.EmpCode</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Full name</dt>
+              <dd class="erp-dl__value">@_portal.Profile.FullName</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Work email</dt>
+              <dd class="erp-dl__value mono">@_portal.Profile.Email</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Phone number</dt>
+              <dd class="erp-dl__value mono">@(string.IsNullOrWhiteSpace(_portal.Profile.Phone) ? "Not set" : _portal.Profile.Phone)</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Address</dt>
+              <dd class="erp-dl__value">@(string.IsNullOrWhiteSpace(_portal.Profile.Address) ? "Not set" : _portal.Profile.Address)</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Organization & unit</dt>
+              <dd class="erp-dl__value">@_portal.Profile.OrganizationName · @_portal.Profile.UnitName</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Position & employment</dt>
+              <dd class="erp-dl__value">@_portal.Profile.PositionTitle (@_portal.Profile.EmploymentType)</dd>
+            </div>
+            <div class="erp-dl__item">
+              <dt class="erp-dl__label">Hire date</dt>
+              <dd class="erp-dl__value mono">@_portal.Profile.HireDate.ToString("yyyy-MM-dd")</dd>
+            </div>
+          </dl>
+
+          @if (_showProfileForm)
+          {
+            <div class="erp-form" style="margin-top:var(--space-5); padding-top:var(--space-4); border-top:1px solid var(--color-border);">
+              <div style="font-weight:600; font-size:var(--text-md);">Request a profile correction</div>
+              <FieldGrid>
+                <FormField Label="Field to update" For="pu-field">
+                  <select id="pu-field" class="erp-input" @bind="_updateField">
+                    <option value="Phone">Phone</option>
+                    <option value="Address">Address</option>
+                    <option value="Email">Email</option>
+                    <option value="FullName">Full Name</option>
+                    <option value="Gender">Gender</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </FormField>
+                <FormField Label="Corrected value" For="pu-val"><input id="pu-val" class="erp-input" @bind="_updateValue" placeholder="Enter updated value" /></FormField>
+                <FormField Label="Reason" For="pu-rsn"><input id="pu-rsn" class="erp-input" @bind="_updateReason" placeholder="Explain what needs correction" /></FormField>
+              </FieldGrid>
+              <div style="display:flex; gap:var(--space-2);">
+                <Button Variant="primary" IconName="check" Loading="_busy" OnClick="SubmitProfileUpdateAsync">Submit to HR</Button>
+                <Button Variant="secondary" OnClick="() => _showProfileForm = false">Cancel</Button>
+              </div>
+            </div>
+          }
+        </ChildContent>
       </Panel>
 
-      <Panel Title="Report a profile issue / request an update">
-        <div class="erp-form" style="margin-bottom:var(--space-4);">
-          <FieldGrid>
-            <FormField Label="Field to update" For="pu-field">
-              <select id="pu-field" class="erp-input" @bind="_updateField">
-                <option value="Phone">Phone</option>
-                <option value="Address">Address</option>
-                <option value="Email">Email</option>
-                <option value="FullName">Full Name</option>
-                <option value="Gender">Gender</option>
-                <option value="Other">Other</option>
-              </select>
-            </FormField>
-            <FormField Label="Requested new value" For="pu-val"><input id="pu-val" class="erp-input" @bind="_updateValue" placeholder="Enter corrected value" /></FormField>
-            <FormField Label="Reason" For="pu-rsn"><input id="pu-rsn" class="erp-input" @bind="_updateReason" placeholder="Moved to new address / typo in record" /></FormField>
-          </FieldGrid>
-          <div><Button Variant="primary" IconName="check" Loading="_busy" OnClick="SubmitProfileUpdateAsync">Submit update request to HR</Button></div>
-        </div>
-
-        <DataTable TItem="ProfileUpdateRequestDto" Items="_portal.ProfileUpdateRequests" Loading="false" EmptyTitle="No profile update requests" EmptyDescription="If anything in your profile is inaccurate, submit a request for HR approval.">
+      <Panel Title="My profile update requests" NoPadding="true">
+        <DataTable TItem="ProfileUpdateRequestDto" Items="_portal.ProfileUpdateRequests" Loading="false"
+                   EmptyTitle="No profile update requests"
+                   EmptyDescription="Everything looks up to date. Use 'Report issue / request update' if you spot an error.">
           <ChildContent>
             <DataColumn TItem="ProfileUpdateRequestDto" Title="Field"><strong>@context.FieldName</strong></DataColumn>
             <DataColumn TItem="ProfileUpdateRequestDto" Title="Current">@(string.IsNullOrWhiteSpace(context.CurrentValue) ? "—" : context.CurrentValue)</DataColumn>
-            <DataColumn TItem="ProfileUpdateRequestDto" Title="Requested">@context.RequestedValue</DataColumn>
+            <DataColumn TItem="ProfileUpdateRequestDto" Title="Requested"><strong>@context.RequestedValue</strong></DataColumn>
             <DataColumn TItem="ProfileUpdateRequestDto" Title="Reason">@context.Reason</DataColumn>
             <DataColumn TItem="ProfileUpdateRequestDto" Title="Status">
-              <StatusBadge Tone="@(context.Status == ProfileUpdateRequestStatus.Approved ? "success" : context.Status == ProfileUpdateRequestStatus.Rejected ? "danger" : "warning")" Label="@context.Status.ToString()" />
+              <StatusBadge Tone="@(context.Status == ProfileUpdateRequestStatus.Approved ? "success" : context.Status == ProfileUpdateRequestStatus.Rejected ? "danger" : "warning")"
+                           Label="@context.Status.ToString()" />
             </DataColumn>
           </ChildContent>
         </DataTable>
@@ -148,16 +344,44 @@
   }
   else if (_tab == "benefits")
   {
-    <Panel Title="My active benefits">
-      <DataTable TItem="BenefitEnrollmentDto" Items="_portal.Benefits" Loading="false" EmptyTitle="No active benefits" EmptyDescription="Your enrolled health, pension, and allowance plans will appear here.">
-        <ChildContent>
-          <DataColumn TItem="BenefitEnrollmentDto" Title="Benefit plan"><strong>@context.PlanName</strong></DataColumn>
-          <DataColumn TItem="BenefitEnrollmentDto" Title="Employer contribution"><span class="mono">@context.EmployerContribution.ToString("N2")</span></DataColumn>
-          <DataColumn TItem="BenefitEnrollmentDto" Title="Employee contribution"><span class="mono">@context.EmployeeContribution.ToString("N2")</span></DataColumn>
-          <DataColumn TItem="BenefitEnrollmentDto" Title="Effective date">@context.EffectiveDate.ToString("yyyy-MM-dd")</DataColumn>
-        </ChildContent>
-      </DataTable>
-    </Panel>
+    <div style="display:flex; flex-direction:column; gap:var(--space-4);">
+      @if (_portal.Benefits.Count > 0)
+      {
+        <section class="erp-kpi-strip" style="margin-bottom:0;" aria-label="Benefits totals">
+          <div class="erp-kpi-item">
+            <div class="erp-kpi-label">Employer monthly share</div>
+            <div class="erp-kpi-value">@TotalEmployerBenefits.ToString("N2")</div>
+            <div class="erp-kpi-sub">Paid by company</div>
+          </div>
+          <div class="erp-kpi-item">
+            <div class="erp-kpi-label">Employee monthly share</div>
+            <div class="erp-kpi-value">@TotalEmployeeBenefits.ToString("N2")</div>
+            <div class="erp-kpi-sub">Payroll deduction</div>
+          </div>
+          <div class="erp-kpi-item">
+            <div class="erp-kpi-label">Total monthly package</div>
+            <div class="erp-kpi-value">@((TotalEmployerBenefits + TotalEmployeeBenefits).ToString("N2"))</div>
+            <div class="erp-kpi-sub">Combined across @_portal.Benefits.Count plan(s)</div>
+          </div>
+        </section>
+      }
+
+      <Panel Title="My enrolled benefit plans" NoPadding="true">
+        <DataTable TItem="BenefitEnrollmentDto" Items="_portal.Benefits" Loading="false"
+                   EmptyTitle="No active benefit plans"
+                   EmptyDescription="Enrolled health, pension, and allowance plans will appear here once assigned by HR.">
+          <ChildContent>
+            <DataColumn TItem="BenefitEnrollmentDto" Title="Plan"><strong>@context.PlanName</strong></DataColumn>
+            <DataColumn TItem="BenefitEnrollmentDto" Title="Employer share"><span class="mono">@context.EmployerContribution.ToString("N2")</span></DataColumn>
+            <DataColumn TItem="BenefitEnrollmentDto" Title="Employee share"><span class="mono">@context.EmployeeContribution.ToString("N2")</span></DataColumn>
+            <DataColumn TItem="BenefitEnrollmentDto" Title="Effective date"><span class="mono">@context.EffectiveDate.ToString("yyyy-MM-dd")</span></DataColumn>
+            <DataColumn TItem="BenefitEnrollmentDto" Title="Status">
+              <StatusBadge Tone="success" Label="Active" />
+            </DataColumn>
+          </ChildContent>
+        </DataTable>
+      </Panel>
+    </div>
   }
 }
 
@@ -166,7 +390,11 @@
   private string _identityUserId = string.Empty;
   private string _tab = "attendance";
   private string? _error;
+  private bool _loading = true;
   private bool _busy;
+  private bool _showLeaveForm;
+  private bool _showProfileForm;
+  private readonly CancellationTokenSource _stop = new();
 
   private string _leaveType = "Annual";
   private DateOnly _leaveStart = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3));
@@ -174,12 +402,32 @@
 
   private string _updateField = "Phone", _updateValue = string.Empty, _updateReason = string.Empty;
 
+  private string ShiftStatusHeadline => _portal?.Attendance switch
+  {
+    null => "Unscheduled",
+    { ClockOutAt: not null } => "Completed",
+    { ClockInAt: not null } => "Clocked in",
+    { CanClockIn: true } => "Ready",
+    _ => "Scheduled"
+  };
+
+  private string ShiftSubLabel => _portal?.Attendance is { ShiftStart: not null, ShiftEnd: not null } a
+    ? $"{a.ShiftStart:HH:mm} – {a.ShiftEnd:HH:mm}"
+    : "No shift assigned";
+
+  private decimal TotalLeaveAvailable => _portal?.LeaveBalances.Sum(x => x.AvailableDays) ?? 0m;
+  private int PendingLeaveCount => _portal?.LeaveRequests.Count(x => x.Status == LeaveStatus.Pending) ?? 0;
+  private int PendingProfileRequests => _portal?.ProfileUpdateRequests.Count(x => x.Status == ProfileUpdateRequestStatus.Pending) ?? 0;
+  private decimal TotalEmployerBenefits => _portal?.Benefits.Sum(x => x.EmployerContribution) ?? 0m;
+  private decimal TotalEmployeeBenefits => _portal?.Benefits.Sum(x => x.EmployeeContribution) ?? 0m;
+
   protected override async Task OnInitializedAsync()
   {
     var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
     _identityUserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
       ?? auth.User.FindFirst("sub")?.Value ?? string.Empty;
     await LoadAsync();
+    _ = RefreshLoopAsync(_stop.Token);
   }
 
   private async Task LoadAsync()
@@ -187,6 +435,7 @@
     var res = await Sender.Send(new GetMySelfCarePortalQuery(_identityUserId));
     if (res.IsSuccess) { _portal = res.Value; _error = null; }
     else { _portal = null; _error = res.Error.Message; }
+    _loading = false;
   }
 
   private async Task ClockInAsync()
@@ -209,7 +458,12 @@
   {
     _busy = true; _error = null;
     var res = await Sender.Send(new SubmitMyLeaveCommand(_identityUserId, _leaveType, _leaveStart, _leaveEnd));
-    if (res.IsSuccess) { Toasts.Success("Leave request submitted", $"{_leaveType} ({_leaveStart:yyyy-MM-dd} to {_leaveEnd:yyyy-MM-dd})"); await LoadAsync(); }
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Leave request submitted", $"{_leaveType} ({_leaveStart:yyyy-MM-dd} to {_leaveEnd:yyyy-MM-dd})");
+      _showLeaveForm = false;
+      await LoadAsync();
+    }
     else _error = res.Error.Message;
     _busy = false;
   }
@@ -218,8 +472,28 @@
   {
     _busy = true; _error = null;
     var res = await Sender.Send(new SubmitProfileUpdateRequestCommand(_identityUserId, _updateField, _updateValue, _updateReason));
-    if (res.IsSuccess) { Toasts.Success("Profile update request sent to HR", _updateField); _updateValue = _updateReason = string.Empty; await LoadAsync(); }
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Profile update request sent to HR", _updateField);
+      _updateValue = _updateReason = string.Empty;
+      _showProfileForm = false;
+      await LoadAsync();
+    }
     else _error = res.Error.Message;
     _busy = false;
+  }
+
+  private async Task RefreshLoopAsync(CancellationToken ct)
+  {
+    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+    try { while (await timer.WaitForNextTickAsync(ct)) await InvokeAsync(LoadAsync); }
+    catch (OperationCanceledException) { }
+  }
+
+  public ValueTask DisposeAsync()
+  {
+    _stop.Cancel();
+    _stop.Dispose();
+    return ValueTask.CompletedTask;
   }
 }
