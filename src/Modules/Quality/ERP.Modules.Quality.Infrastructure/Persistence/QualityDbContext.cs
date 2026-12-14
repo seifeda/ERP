@@ -16,6 +16,8 @@ public sealed class QualityDbContext(
 
     public DbSet<QualityInspection> Inspections => Set<QualityInspection>();
     public DbSet<NonConformanceReport> Ncrs => Set<NonConformanceReport>();
+    public DbSet<InspectionPlan> InspectionPlans => Set<InspectionPlan>();
+    public DbSet<CalibrationRecord> CalibrationRecords => Set<CalibrationRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +44,26 @@ public sealed class QualityDbContext(
             b.Property(x => x.RootCause).HasMaxLength(500);
             b.Property(x => x.CorrectiveAction).HasMaxLength(500);
             b.HasIndex(x => new { x.TenantId, x.NcrNumber }).IsUnique();
+        });
+
+        modelBuilder.Entity<InspectionPlan>(b =>
+        {
+            b.ToTable("inspection_plans");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            b.Property(x => x.ChecklistCriteria).HasMaxLength(1000).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<CalibrationRecord>(b =>
+        {
+            b.ToTable("calibration_records");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.EquipmentCode).HasMaxLength(40).IsRequired();
+            b.Property(x => x.EquipmentName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.CertificateNumber).HasMaxLength(80);
+            b.HasIndex(x => new { x.TenantId, x.EquipmentCode });
         });
     }
 }

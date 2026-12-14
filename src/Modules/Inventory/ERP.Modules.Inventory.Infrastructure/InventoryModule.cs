@@ -35,7 +35,8 @@ public sealed class InventoryModule : IModule
             new("Replenishment", "/inventory/replenishment", InventoryPermissions.StockRead),
             new("Serial tracking", "/inventory/serials", InventoryPermissions.StockRead),
             new("RFID lookup", "/inventory/rfid", InventoryPermissions.StockRead),
-            new("Directed picking", "/inventory/picking", InventoryPermissions.StockRead)
+            new("Directed picking", "/inventory/picking", InventoryPermissions.StockRead),
+            new("Transfers & valuation", "/inventory/transfers", InventoryPermissions.StockRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -68,6 +69,11 @@ public sealed class InventoryModule : IModule
         services.AddScoped<IRequestHandler<GetPickWaveDetailsQuery, Result<PickWaveDetailsDto>>, GetPickWaveDetailsHandler>();
         services.AddScoped<IRequestHandler<RecordPickLineCommand, Result>, RecordPickLineHandler>();
         services.AddScoped<IRequestHandler<PostPickWaveCommand, Result>, PostPickWaveHandler>();
+        services.AddScoped<IRequestHandler<CreateStockTransferCommand, Result<StockTransferDto>>, CreateStockTransferHandler>();
+        services.AddScoped<IRequestHandler<ReceiveStockTransferCommand, Result>, ReceiveStockTransferHandler>();
+        services.AddScoped<IRequestHandler<GetStockTransfersQuery, Result<IReadOnlyList<StockTransferDto>>>, GetStockTransfersHandler>();
+        services.AddScoped<IRequestHandler<RecordItemCostCommand, Result<InventoryValuationDto>>, RecordItemCostHandler>();
+        services.AddScoped<IRequestHandler<GetInventoryValuationQuery, Result<IReadOnlyList<InventoryValuationDto>>>, GetInventoryValuationHandler>();
 
         services.AddScoped<IInventoryStockContract, InventoryStockContractService>();
     }

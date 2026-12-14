@@ -26,7 +26,8 @@ public sealed class QualityModule : IModule
         Navigation:
         [
             new("Inspections", "/quality/inspections", QualityPermissions.InspectionsRead),
-            new("NCR & CAPA", "/quality/ncrs", QualityPermissions.InspectionsRead)
+            new("NCR & CAPA", "/quality/ncrs", QualityPermissions.InspectionsRead),
+            new("Plans & calibration", "/quality/controls", QualityPermissions.InspectionsRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -40,6 +41,10 @@ public sealed class QualityModule : IModule
         services.AddScoped<IRequestHandler<CloseNcrCommand, Result>, CloseNcrHandler>();
         services.AddScoped<IRequestHandler<GetInspectionsQuery, Result<IReadOnlyList<InspectionDto>>>, GetInspectionsHandler>();
         services.AddScoped<IRequestHandler<GetNcrsQuery, Result<IReadOnlyList<NcrDto>>>, GetNcrsHandler>();
+        services.AddScoped<IRequestHandler<CreateInspectionPlanCommand, Result<InspectionPlanDto>>, CreateInspectionPlanHandler>();
+        services.AddScoped<IRequestHandler<GetInspectionPlansQuery, Result<IReadOnlyList<InspectionPlanDto>>>, GetInspectionPlansHandler>();
+        services.AddScoped<IRequestHandler<RecordCalibrationCommand, Result<CalibrationRecordDto>>, RecordCalibrationHandler>();
+        services.AddScoped<IRequestHandler<GetCalibrationRecordsQuery, Result<IReadOnlyList<CalibrationRecordDto>>>, GetCalibrationRecordsHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

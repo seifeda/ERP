@@ -65,6 +65,31 @@ public static class InventoryEndpoints
             .WithName("PostPickWave")
             .RequirePermission(InventoryPermissions.StockWrite);
 
+        group.MapGet("/transfers", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetStockTransfersQuery(), ct)).ToHttpResult())
+            .WithName("GetStockTransfers")
+            .RequirePermission(InventoryPermissions.StockRead);
+
+        group.MapPost("/transfers", async (CreateStockTransferCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/inventory/transfers/{dto.Id}"))
+            .WithName("CreateStockTransfer")
+            .RequirePermission(InventoryPermissions.StockWrite);
+
+        group.MapPost("/transfers/{id:guid}/receive", async (Guid id, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new ReceiveStockTransferCommand(id), ct)).ToHttpResult())
+            .WithName("ReceiveStockTransfer")
+            .RequirePermission(InventoryPermissions.StockWrite);
+
+        group.MapGet("/valuation", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetInventoryValuationQuery(), ct)).ToHttpResult())
+            .WithName("GetInventoryValuation")
+            .RequirePermission(InventoryPermissions.StockRead);
+
+        group.MapPost("/valuation/cost", async (RecordItemCostCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToHttpResult())
+            .WithName("RecordItemCost")
+            .RequirePermission(InventoryPermissions.StockWrite);
+
         group.MapPost("/items", async (CreateStockItemCommand command, ISender sender, CancellationToken ct) =>
             (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/inventory/items/{dto.Id}"))
             .WithName("CreateStockItem")

@@ -24,4 +24,23 @@ public interface IInventoryStockContract
     Task<bool> IsReservationPickWavePostedAsync(string reference, Guid warehouseId, CancellationToken ct = default);
 
     Task<Result> ReleaseReservationsAsync(string reference, Guid warehouseId, CancellationToken ct = default);
+
+    Task<Result> ConsumeStockAsync(
+        Guid stockItemId,
+        Guid warehouseId,
+        decimal quantity,
+        string reference,
+        CancellationToken ct = default);
+
+    Task<Result> QuarantineStockAsync(
+        Guid stockItemId,
+        Guid warehouseId,
+        decimal quantity,
+        string reference,
+        CancellationToken ct = default);
+
+    Task<decimal> GetOnHandQuantityAsync(
+        Guid stockItemId,
+        Guid? warehouseId = null,
+        CancellationToken ct = default);
 }

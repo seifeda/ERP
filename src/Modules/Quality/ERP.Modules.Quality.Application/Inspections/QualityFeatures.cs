@@ -1,3 +1,4 @@
+using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Quality.Application.Abstractions;
 using ERP.Modules.Quality.Contracts.Events;
 using ERP.Modules.Quality.Domain.Inspections;
@@ -19,7 +20,9 @@ public sealed record RecordInspectionCommand(
     string ReferenceNumber,
     InspectionResult Result,
     string? Notes = null,
-    string? DefectCode = null) : ICommand<InspectionDto>;
+    string? DefectCode = null,
+    Guid? WarehouseId = null,
+    decimal QuarantineQuantity = 0m) : ICommand<InspectionDto>;
 
 public sealed class RecordInspectionValidator : AbstractValidator<RecordInspectionCommand>
 {
@@ -32,6 +35,7 @@ public sealed class RecordInspectionValidator : AbstractValidator<RecordInspecti
 
 public sealed class RecordInspectionHandler(
     IQualityDbContext db,
+    IInventoryStockContract inventory,
     ITenantContext tenantContext,
     IDateTimeProvider clock) : IRequestHandler<RecordInspectionCommand, Result<InspectionDto>>
 {
@@ -66,6 +70,12 @@ public sealed class RecordInspectionHandler(
 
             db.StageIntegrationEvent(new InspectionFailed(
                 tenantContext.TenantId, ins.Id, ins.StockItemId, ins.ReferenceNumber, ins.Notes ?? "Inspection failed"));
+
+            if (request.WarehouseId.HasValue && request.QuarantineQuantity > 0m)
+            {
+                var qRes = await inventory.QuarantineStockAsync(ins.StockItemId, request.WarehouseId.Value, request.QuarantineQuantity, ins.InspectionNumber, ct);
+                if (qRes.IsFailure) return qRes.Error;
+            }
         }
 
         await db.SaveChangesAsync(ct);

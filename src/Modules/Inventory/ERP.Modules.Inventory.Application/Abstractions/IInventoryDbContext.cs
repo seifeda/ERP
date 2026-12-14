@@ -17,6 +17,8 @@ public interface IInventoryDbContext
     DbSet<CycleCountLine> CycleCountLines { get; }
     DbSet<PickWave> PickWaves { get; }
     DbSet<PickWaveLine> PickWaveLines { get; }
+    DbSet<StockTransfer> StockTransfers { get; }
+    DbSet<ItemValuation> ItemValuations { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

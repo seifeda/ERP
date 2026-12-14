@@ -135,4 +135,53 @@ public sealed class InventoryStockContractService(
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
+
+    public Task<Result> ConsumeStockAsync(
+        Guid stockItemId,
+        Guid warehouseId,
+        decimal quantity,
+        string reference,
+        CancellationToken ct = default)
+    {
+        if (quantity <= 0m)
+        {
+            return Task.FromResult(Result.Failure(Error.Validation("inventory.consume.qty_invalid", "Consumption quantity must be positive.")));
+        }
+
+        return sender.Send(new AdjustStockCommand(stockItemId, warehouseId, -quantity, reference), ct);
+    }
+
+    public async Task<Result> QuarantineStockAsync(
+        Guid stockItemId,
+        Guid warehouseId,
+        decimal quantity,
+        string reference,
+        CancellationToken ct = default)
+    {
+        if (quantity <= 0m)
+        {
+            return Error.Validation("inventory.quarantine.qty_invalid", "Quarantine quantity must be positive.");
+        }
+
+        var deduct = await sender.Send(new AdjustStockCommand(stockItemId, warehouseId, -quantity, $"QUARANTINE-OUT:{reference}", BinCode: "DEFAULT"), ct);
+        if (deduct.IsFailure) return deduct;
+
+        return await sender.Send(new AdjustStockCommand(stockItemId, warehouseId, quantity, $"QUARANTINE-IN:{reference}", BinCode: "QUARANTINE"), ct);
+    }
+
+    public async Task<decimal> GetOnHandQuantityAsync(
+        Guid stockItemId,
+        Guid? warehouseId = null,
+        CancellationToken ct = default)
+    {
+        var query = db.StockBalances.AsNoTracking()
+            .Where(b => b.StockItemId == stockItemId && b.BinCode != "QUARANTINE");
+
+        if (warehouseId.HasValue)
+        {
+            query = query.Where(b => b.WarehouseId == warehouseId.Value);
+        }
+
+        return await query.SumAsync(b => b.QtyOnHand, ct);
+    }
 }

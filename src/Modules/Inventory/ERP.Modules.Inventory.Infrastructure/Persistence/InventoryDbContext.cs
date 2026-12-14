@@ -25,6 +25,8 @@ public sealed class InventoryDbContext(
     public DbSet<CycleCountLine> CycleCountLines => Set<CycleCountLine>();
     public DbSet<PickWave> PickWaves => Set<PickWave>();
     public DbSet<PickWaveLine> PickWaveLines => Set<PickWaveLine>();
+    public DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
+    public DbSet<ItemValuation> ItemValuations => Set<ItemValuation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -160,6 +162,25 @@ public sealed class InventoryDbContext(
             b.HasOne<PickWave>().WithMany().HasForeignKey(x => x.PickWaveId).OnDelete(DeleteBehavior.Cascade);
             b.HasOne<StockBalance>().WithMany().HasForeignKey(x => x.StockBalanceId).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(x => new { x.TenantId, x.PickWaveId });
+        });
+
+        modelBuilder.Entity<StockTransfer>(b =>
+        {
+            b.ToTable("stock_transfers");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.TransferNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Quantity).HasPrecision(19, 4);
+            b.HasIndex(x => new { x.TenantId, x.TransferNumber }).IsUnique();
+        });
+
+        modelBuilder.Entity<ItemValuation>(b =>
+        {
+            b.ToTable("item_valuations");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.WeightedAvgUnitCost).HasPrecision(19, 4);
+            b.Property(x => x.ValuedQuantity).HasPrecision(19, 4);
+            b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+            b.HasIndex(x => new { x.TenantId, x.StockItemId }).IsUnique();
         });
     }
 }

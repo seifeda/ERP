@@ -27,7 +27,8 @@ public sealed class ManufacturingModule : IModule
         [
             new("Production orders", "/manufacturing/orders", ManufacturingPermissions.OrdersRead),
             new("Bills of materials", "/manufacturing/boms", ManufacturingPermissions.BomsRead),
-            new("Work centers", "/manufacturing/work-centers", ManufacturingPermissions.BomsRead)
+            new("Work centers", "/manufacturing/work-centers", ManufacturingPermissions.BomsRead),
+            new("MRP & shop floor", "/manufacturing/mrp", ManufacturingPermissions.OrdersRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -45,6 +46,9 @@ public sealed class ManufacturingModule : IModule
         services.AddScoped<IRequestHandler<ReleaseProductionOrderCommand, Result>, ReleaseProductionOrderHandler>();
         services.AddScoped<IRequestHandler<CompleteProductionOrderCommand, Result>, CompleteProductionOrderHandler>();
         services.AddScoped<IRequestHandler<GetProductionOrdersQuery, Result<IReadOnlyList<ProductionOrderDto>>>, GetProductionOrdersHandler>();
+        services.AddScoped<IRequestHandler<RunMrpQuery, Result<MrpPlanDto>>, RunMrpHandler>();
+        services.AddScoped<IRequestHandler<LogShopFloorTimeCommand, Result<ShopFloorLogDto>>, LogShopFloorTimeHandler>();
+        services.AddScoped<IRequestHandler<GetShopFloorLogsQuery, Result<IReadOnlyList<ShopFloorLogDto>>>, GetShopFloorLogsHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

@@ -139,7 +139,12 @@ public sealed class ReleaseProductionOrderHandler(
     }
 }
 
-public sealed record CompleteProductionOrderCommand(Guid ProductionOrderId, decimal CompletedQty, decimal ScrapQty = 0m, IReadOnlyCollection<string>? SerialNumbers = null) : ICommand;
+public sealed record CompleteProductionOrderCommand(
+    Guid ProductionOrderId,
+    decimal CompletedQty,
+    decimal ScrapQty = 0m,
+    IReadOnlyCollection<string>? SerialNumbers = null,
+    bool BackflushComponents = true) : ICommand;
 
 public sealed class CompleteProductionOrderHandler(
     IManufacturingDbContext db,
@@ -152,11 +157,24 @@ public sealed class CompleteProductionOrderHandler(
         var order = await db.ProductionOrders.FirstOrDefaultAsync(o => o.Id == request.ProductionOrderId, ct);
         if (order is null) return Error.NotFound("manufacturing.order.not_found", "Production order not found.");
 
-        var bom = await db.Boms.FirstOrDefaultAsync(b => b.Id == order.BomId, ct);
+        var bom = await db.Boms.Include(b => b.Lines).FirstOrDefaultAsync(b => b.Id == order.BomId, ct);
         if (bom is null) return Error.NotFound("manufacturing.bom.not_found", "BOM not found.");
 
         var res = order.Complete(request.CompletedQty, request.ScrapQty, clock.UtcNow);
         if (res.IsFailure) return res;
+
+        if (request.BackflushComponents)
+        {
+            var totalUnits = request.CompletedQty + request.ScrapQty;
+            foreach (var line in bom.Lines)
+            {
+                if (line.ComponentStockItemId == bom.ProductStockItemId) continue;
+                var consumeQty = decimal.Round(line.QtyRequired * totalUnits, 4, MidpointRounding.AwayFromZero);
+                if (consumeQty <= 0m) continue;
+                var consumeRes = await inventory.ConsumeStockAsync(line.ComponentStockItemId, order.WarehouseId, consumeQty, $"BACKFLUSH:{order.OrderNumber}", ct);
+                if (consumeRes.IsFailure) return consumeRes;
+            }
+        }
 
         var receiveRes = await inventory.ReceiveStockAsync(bom.ProductStockItemId, order.WarehouseId, order.CompletedQty, order.OrderNumber, request.SerialNumbers, ct);
         if (receiveRes.IsFailure) return receiveRes;
