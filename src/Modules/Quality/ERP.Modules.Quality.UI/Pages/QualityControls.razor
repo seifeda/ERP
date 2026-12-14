@@ -1,0 +1,109 @@
+@page "/quality/controls"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Quality Plans & Calibration — Ledger ERP</PageTitle>
+
+<PageHeader Title="Inspection plans & equipment calibration"
+            Description="Maintain reusable inspection checklists and monitor measurement instrument calibration schedules." />
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Inspection plans">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Code" For="qp-code"><input id="qp-code" class="erp-input mono" @bind="_planCode" placeholder="IP-INCOMING" /></FormField>
+        <FormField Label="Plan name" For="qp-name"><input id="qp-name" class="erp-input" @bind="_planName" placeholder="Incoming Mechanical Check" /></FormField>
+        <FormField Label="Stage" For="qp-stage">
+          <select id="qp-stage" class="erp-input" @bind="_planStage">
+            <option value="@InspectionStage.Incoming">Receiving</option>
+            <option value="@InspectionStage.InProcess">In-Process</option>
+            <option value="@InspectionStage.Final">Final</option>
+          </select>
+        </FormField>
+        <FormField Label="Checklist criteria" For="qp-crit"><input id="qp-crit" class="erp-input" @bind="_planCriteria" placeholder="Dimensions ±0.05mm, zero surface rust" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="CreatePlanAsync">Add inspection plan</Button></div>
+    </div>
+
+    <DataTable TItem="InspectionPlanDto" Items="_plans" Loading="_loading" EmptyTitle="No inspection plans" EmptyDescription="Define standard checklists for receiving, in-process, and final QC.">
+      <ChildContent>
+        <DataColumn TItem="InspectionPlanDto" Title="Code"><span class="mono">@context.Code</span></DataColumn>
+        <DataColumn TItem="InspectionPlanDto" Title="Name">@context.Name</DataColumn>
+        <DataColumn TItem="InspectionPlanDto" Title="Stage">@context.Stage</DataColumn>
+        <DataColumn TItem="InspectionPlanDto" Title="Criteria">@context.ChecklistCriteria</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Equipment calibration">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Equipment code" For="cal-code"><input id="cal-code" class="erp-input mono" @bind="_eqCode" placeholder="CAL-MIC-01" /></FormField>
+        <FormField Label="Equipment name" For="cal-name"><input id="cal-name" class="erp-input" @bind="_eqName" placeholder="Digital Micrometer" /></FormField>
+        <FormField Label="Last calibrated" For="cal-last"><input id="cal-last" type="date" class="erp-input" @bind="_lastCal" /></FormField>
+        <FormField Label="Next due" For="cal-next"><input id="cal-next" type="date" class="erp-input" @bind="_nextDue" /></FormField>
+        <FormField Label="Certificate #" For="cal-cert"><input id="cal-cert" class="erp-input mono" @bind="_cert" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="RecordCalAsync">Record calibration</Button></div>
+    </div>
+
+    <DataTable TItem="CalibrationRecordDto" Items="_calibrations" Loading="_loading" EmptyTitle="No calibration records" EmptyDescription="Track calibration certificates and upcoming due dates.">
+      <ChildContent>
+        <DataColumn TItem="CalibrationRecordDto" Title="Equipment"><span class="mono">@context.EquipmentCode</span> @context.EquipmentName</DataColumn>
+        <DataColumn TItem="CalibrationRecordDto" Title="Last calibrated">@context.LastCalibratedDate.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="CalibrationRecordDto" Title="Next due">@context.NextDueDate.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="CalibrationRecordDto" Title="Status">
+          <StatusBadge Tone="@(context.IsOverdue ? "danger" : "success")" Label="@(context.IsOverdue ? "Overdue" : "Current")" />
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<InspectionPlanDto>? _plans;
+  private List<CalibrationRecordDto>? _calibrations;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _planCode = string.Empty, _planName = string.Empty, _planCriteria = string.Empty;
+  private InspectionStage _planStage = InspectionStage.Incoming;
+
+  private string _eqCode = string.Empty, _eqName = string.Empty, _cert = string.Empty;
+  private DateOnly _lastCal = DateOnly.FromDateTime(DateTime.UtcNow);
+  private DateOnly _nextDue = DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(6));
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var p = await Sender.Send(new GetInspectionPlansQuery()); if (p.IsSuccess) _plans = p.Value.ToList();
+    var c = await Sender.Send(new GetCalibrationRecordsQuery()); if (c.IsSuccess) _calibrations = c.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreatePlanAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateInspectionPlanCommand(_planCode, _planName, _planStage, _planCriteria));
+    if (res.IsSuccess) { Toasts.Success("Inspection plan created", res.Value.Code); _planCode = _planName = _planCriteria = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task RecordCalAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new RecordCalibrationCommand(_eqCode, _eqName, _lastCal, _nextDue, _cert));
+    if (res.IsSuccess) { Toasts.Success("Calibration recorded", res.Value.EquipmentCode); _eqCode = _eqName = _cert = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

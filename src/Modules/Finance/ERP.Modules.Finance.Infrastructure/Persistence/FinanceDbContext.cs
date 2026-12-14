@@ -2,6 +2,7 @@ using ERP.BuildingBlocks.Persistence;
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Domain.Accounts;
 using ERP.Modules.Finance.Domain.Banking;
+using ERP.Modules.Finance.Domain.Controls;
 using ERP.Modules.Finance.Domain.Invoices;
 using ERP.Modules.Finance.Domain.Journals;
 using ERP.Modules.Finance.Domain.Periods;
@@ -20,11 +21,15 @@ public sealed class FinanceDbContext(
 
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
+    public DbSet<PeriodCloseChecklistItem> PeriodCloseChecklistItems => Set<PeriodCloseChecklistItem>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<BankStatementLine> BankStatementLines => Set<BankStatementLine>();
+    public DbSet<TaxCode> TaxCodes => Set<TaxCode>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +51,16 @@ public sealed class FinanceDbContext(
             b.HasKey(x => x.Id);
             b.Property(x => x.ClosedBy).HasMaxLength(120);
             b.HasIndex(x => new { x.TenantId, x.Year, x.Month }).IsUnique();
+        });
+
+        modelBuilder.Entity<PeriodCloseChecklistItem>(b =>
+        {
+            b.ToTable("period_close_checklist_items");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+            b.Property(x => x.CompletedBy).HasMaxLength(200);
+            b.HasOne<FiscalPeriod>().WithMany().HasForeignKey(x => x.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.TenantId, x.FiscalPeriodId, x.SortOrder }).IsUnique();
         });
 
         modelBuilder.Entity<JournalEntry>(b =>
@@ -113,6 +128,36 @@ public sealed class FinanceDbContext(
             b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
             b.Property(x => x.Amount).HasPrecision(19, 4);
             b.HasIndex(x => new { x.TenantId, x.StatementDate });
+        });
+
+        modelBuilder.Entity<TaxCode>(b =>
+        {
+            b.ToTable("tax_codes");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Code).HasMaxLength(32).IsRequired();
+            b.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            b.Property(x => x.RatePercent).HasPrecision(9, 4);
+            b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+
+        modelBuilder.Entity<BudgetLine>(b =>
+        {
+            b.ToTable("budget_lines");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.CostCenterCode).HasMaxLength(40).IsRequired();
+            b.Property(x => x.BudgetAmount).HasPrecision(19, 4);
+            b.Property(x => x.Notes).HasMaxLength(300);
+            b.HasIndex(x => new { x.TenantId, x.FiscalYear, x.AccountId, x.CostCenterCode }).IsUnique();
+        });
+
+        modelBuilder.Entity<ExchangeRate>(b =>
+        {
+            b.ToTable("exchange_rates");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.FromCurrency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.ToCurrency).HasMaxLength(3).IsRequired();
+            b.Property(x => x.Rate).HasPrecision(19, 6);
+            b.HasIndex(x => new { x.TenantId, x.FromCurrency, x.ToCurrency, x.EffectiveDate });
         });
     }
 }

@@ -11,6 +11,7 @@ namespace ERP.Modules.Assets.Application.FixedAssets;
 public interface IAssetsDbContext
 {
     DbSet<FixedAsset> FixedAssets { get; }
+    DbSet<MaintenanceWorkOrder> MaintenanceWorkOrders { get; }
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

@@ -1,20 +1,26 @@
 using ERP.Modules.HR.Application.Abstractions;
 using ERP.Modules.HR.Contracts.Events;
 using ERP.Modules.HR.Domain.People;
+using ERP.Modules.Identity.Contracts;
 using ERP.SharedKernel.Abstractions;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Results;
+using ERP.SharedKernel.Security;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
 namespace ERP.Modules.HR.Application.People;
 
-public sealed record EmployeeDto(Guid Id, string EmpCode, string FullName, string Email, decimal BaseMonthlySalary, DateOnly HireDate, EmployeeStatus Status);
+public sealed record EmployeeDto(Guid Id, string EmpCode, string FullName, string Email, decimal BaseMonthlySalary, DateOnly HireDate,
+    EmployeeStatus Status, Guid? OrganizationId = null, Guid? OrganizationUnitId = null, Guid? PositionId = null,
+    EmploymentType EmploymentType = EmploymentType.FullTime, string Phone = "", DateOnly? DateOfBirth = null, string Gender = "", string Address = "", string? IdentityUserId = null);
 public sealed record LeaveRequestDto(Guid Id, Guid EmployeeId, string EmployeeName, string LeaveType, DateOnly StartDate, DateOnly EndDate, LeaveStatus Status);
 public sealed record PayslipDto(Guid Id, Guid EmployeeId, string EmployeeName, decimal GrossPay, decimal Deductions, decimal NetPay);
 public sealed record PayrollRunDto(Guid Id, string RunNumber, DateOnly PeriodStart, DateOnly PeriodEnd, PayrollStatus Status, decimal TotalGross, decimal TotalNet, IReadOnlyList<PayslipDto> Payslips);
 
-public sealed record OnboardEmployeeCommand(string EmpCode, string FullName, string Email, decimal BaseMonthlySalary, DateOnly HireDate) : ICommand<EmployeeDto>;
+public sealed record OnboardEmployeeCommand(string EmpCode, string FullName, string Email, decimal BaseMonthlySalary, DateOnly HireDate,
+    Guid? OrganizationId = null, Guid? OrganizationUnitId = null, Guid? PositionId = null, EmploymentType EmploymentType = EmploymentType.FullTime,
+    string Phone = "", DateOnly? DateOfBirth = null, string Gender = "", string Address = "") : ICommand<EmployeeDto>;
 public sealed class OnboardEmployeeValidator : AbstractValidator<OnboardEmployeeCommand>
 {
     public OnboardEmployeeValidator()
@@ -23,6 +29,11 @@ public sealed class OnboardEmployeeValidator : AbstractValidator<OnboardEmployee
         RuleFor(x => x.FullName).NotEmpty().MaximumLength(200);
         RuleFor(x => x.Email).NotEmpty().EmailAddress();
         RuleFor(x => x.BaseMonthlySalary).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.EmploymentType).IsInEnum();
+        RuleFor(x => x.OrganizationId).NotEmpty().When(x => x.PositionId.HasValue || x.OrganizationUnitId.HasValue);
+        RuleFor(x => x.OrganizationUnitId).NotEmpty().When(x => x.PositionId.HasValue || x.OrganizationId.HasValue);
+        RuleFor(x => x.PositionId).NotEmpty().When(x => x.OrganizationId.HasValue || x.OrganizationUnitId.HasValue);
+        RuleFor(x => x.Phone).MaximumLength(40); RuleFor(x => x.Gender).MaximumLength(40); RuleFor(x => x.Address).MaximumLength(500);
     }
 }
 
@@ -35,15 +46,37 @@ public sealed class OnboardEmployeeHandler(IHrDbContext db, ITenantContext tenan
         if (await db.Employees.AnyAsync(e => e.EmpCode == code, ct))
             return Error.Conflict("hr.employee.duplicate", $"Employee code '{code}' already exists.");
 
-        var res = Employee.Onboard(tenantContext.TenantId, code, request.FullName, request.Email, request.BaseMonthlySalary, request.HireDate);
+        if (request.PositionId.HasValue)
+        {
+            var position = await db.Positions.FirstOrDefaultAsync(x => x.Id == request.PositionId && x.OrganizationId == request.OrganizationId && x.OrganizationUnitId == request.OrganizationUnitId && x.IsActive, ct);
+            if (position is null) return Error.Validation("hr.employee.position_invalid", "Selected active position must match the selected organization and unit.");
+            if (position.OccupiedHeadcount >= position.ApprovedHeadcount) return Error.Conflict("hr.position.capacity", "Selected position has no approved vacancies.");
+        }
+
+        var res = Employee.Onboard(tenantContext.TenantId, code, request.FullName, request.Email, request.BaseMonthlySalary, request.HireDate,
+            organizationId: request.OrganizationId, organizationUnitId: request.OrganizationUnitId, positionId: request.PositionId,
+            phone: request.Phone, dateOfBirth: request.DateOfBirth, gender: request.Gender, address: request.Address, employmentType: request.EmploymentType);
         if (res.IsFailure) return res.Error;
 
         var emp = res.Value;
+        if (emp.PositionId is { } positionId)
+        {
+            var position = await db.Positions.FirstAsync(x => x.Id == positionId, ct);
+            var capacity = position.AdjustOccupiedHeadcount(1);
+            if (capacity.IsFailure) return capacity.Error;
+        }
         db.Employees.Add(emp);
+        db.EmploymentHistory.Add(EmploymentHistory.Record(tenantContext.TenantId, emp.Id, null, null, null,
+            emp.OrganizationId, emp.OrganizationUnitId, emp.PositionId, EmploymentChangeType.Onboarded, emp.HireDate, "Initial hire", emp.EmploymentType));
+        var currency = emp.OrganizationId is { } organizationId
+            ? await db.Organizations.Where(x => x.Id == organizationId).Select(x => x.CurrencyCode).FirstAsync(ct)
+            : "ETB";
+        db.CompensationHistory.Add(CompensationHistory.Record(tenantContext.TenantId, emp.Id, emp.BaseMonthlySalary, currency, emp.HireDate, "Initial salary"));
         db.StageIntegrationEvent(new EmployeeOnboarded(tenantContext.TenantId, emp.Id, emp.EmpCode, emp.FullName));
         await db.SaveChangesAsync(ct);
 
-        return new EmployeeDto(emp.Id, emp.EmpCode, emp.FullName, emp.Email, emp.BaseMonthlySalary, emp.HireDate, emp.Status);
+        return new EmployeeDto(emp.Id, emp.EmpCode, emp.FullName, emp.Email, emp.BaseMonthlySalary, emp.HireDate, emp.Status,
+            emp.OrganizationId, emp.OrganizationUnitId, emp.PositionId, emp.EmploymentType, emp.Phone, emp.DateOfBirth, emp.Gender, emp.Address, emp.IdentityUserId);
     }
 }
 
@@ -52,7 +85,8 @@ public sealed class GetEmployeesHandler(IHrDbContext db) : IRequestHandler<GetEm
 {
     public async Task<Result<IReadOnlyList<EmployeeDto>>> Handle(GetEmployeesQuery request, CancellationToken ct) =>
         await db.Employees.AsNoTracking().OrderBy(e => e.EmpCode)
-            .Select(e => new EmployeeDto(e.Id, e.EmpCode, e.FullName, e.Email, e.BaseMonthlySalary, e.HireDate, e.Status))
+            .Select(e => new EmployeeDto(e.Id, e.EmpCode, e.FullName, e.Email, e.BaseMonthlySalary, e.HireDate, e.Status,
+                e.OrganizationId, e.OrganizationUnitId, e.PositionId, e.EmploymentType, e.Phone, e.DateOfBirth, e.Gender, e.Address, e.IdentityUserId))
             .ToListAsync(ct);
 }
 
@@ -76,16 +110,50 @@ public sealed class SubmitLeaveHandler(IHrDbContext db, ITenantContext tenantCon
 }
 
 public sealed record ApproveLeaveCommand(Guid LeaveId) : ICommand;
-public sealed class ApproveLeaveHandler(IHrDbContext db) : IRequestHandler<ApproveLeaveCommand, Result>
+public sealed class ApproveLeaveHandler(
+    IHrDbContext db,
+    ITenantContext tenantContext,
+    ICurrentUser currentUser,
+    ITenantAccessContract tenantAccess) : IRequestHandler<ApproveLeaveCommand, Result>
 {
     public async Task<Result> Handle(ApproveLeaveCommand request, CancellationToken ct)
     {
         var l = await db.LeaveRequests.FirstOrDefaultAsync(x => x.Id == request.LeaveId, ct);
         if (l is null) return Error.NotFound("hr.leave.not_found", "Leave request not found.");
+
+        var makerCheckerEnabled = await tenantAccess.IsMakerCheckerEnabledAsync(tenantContext.TenantId, ct);
+        var dualControl = MakerCheckerPolicy.EnsureDualControl(
+            makerCheckerEnabled,
+            l.CreatedBy,
+            currentUser.UserId,
+            "approving");
+        if (dualControl.IsFailure) return dualControl;
+        var days = l.EndDate.DayNumber - l.StartDate.DayNumber + 1;
+        if (l.StartDate.Year == l.EndDate.Year)
+        {
+            var balance = await db.LeaveBalances.FirstOrDefaultAsync(x => x.EmployeeId == l.EmployeeId && x.LeaveType == l.LeaveType && x.Year == l.StartDate.Year, ct);
+            if (balance is not null)
+            {
+                var consume = balance.Consume(days);
+                if (consume.IsFailure) return consume;
+            }
+        }
         var res = l.Approve();
         if (res.IsFailure) return res;
         await db.SaveChangesAsync(ct);
         return Result.Success();
+    }
+}
+
+public sealed record RejectLeaveCommand(Guid LeaveId) : ICommand;
+public sealed class RejectLeaveHandler(IHrDbContext db) : IRequestHandler<RejectLeaveCommand, Result>
+{
+    public async Task<Result> Handle(RejectLeaveCommand request, CancellationToken ct)
+    {
+        var leave = await db.LeaveRequests.FirstOrDefaultAsync(x => x.Id == request.LeaveId, ct);
+        if (leave is null) return Error.NotFound("hr.leave.not_found", "Leave request not found.");
+        var result = leave.Reject(); if (result.IsFailure) return result;
+        await db.SaveChangesAsync(ct); return Result.Success();
     }
 }
 

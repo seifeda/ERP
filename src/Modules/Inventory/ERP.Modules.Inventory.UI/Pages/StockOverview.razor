@@ -28,7 +28,9 @@
         <FormField Label="SKU" For="sku-code"><input id="sku-code" class="erp-input mono" @bind="_sku" placeholder="SKU-1001" /></FormField>
         <FormField Label="Item name" For="sku-name"><input id="sku-name" class="erp-input" @bind="_name" placeholder="Steel Bearing 24mm" /></FormField>
         <FormField Label="Unit of measure" For="sku-uom"><input id="sku-uom" class="erp-input mono" @bind="_uom" /></FormField>
+        <FormField Label="Barcode (optional)" For="sku-barcode"><input id="sku-barcode" class="erp-input mono" @bind="_barcode" /></FormField>
         <FormField Label="Reorder point" For="sku-rop"><input id="sku-rop" type="number" step="1" min="0" class="erp-input tabular-nums" @bind="_reorderPoint" /></FormField>
+        <FormField Label="Serial tracked" For="sku-serial"><label><input id="sku-serial" type="checkbox" @bind="_serialTracked" /> Require a unique serial per unit</label></FormField>
       </FieldGrid>
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateItemAsync">Save item</Button>
@@ -37,6 +39,11 @@
     </div>
   </Panel>
 }
+
+<div style="display:flex;gap:var(--space-2);max-width:600px;margin-bottom:var(--space-3)">
+  <input class="erp-input mono" @bind="_search" @bind:event="oninput" @onkeydown="SearchOnEnter" placeholder="Scan barcode or search SKU / item name" aria-label="Search by barcode, SKU, or item name" />
+  <Button Variant="secondary" IconName="search" OnClick="LoadAsync">Search</Button>
+</div>
 
 @if (_adjustingItem is not null)
 {
@@ -61,6 +68,15 @@
         <FormField Label="Lot number (optional)" For="adj-lot">
           <input id="adj-lot" class="erp-input mono" @bind="_adjLot" />
         </FormField>
+        <FormField Label="Lot expiration date (optional)" For="adj-expiry">
+          <input id="adj-expiry" type="date" class="erp-input" @bind="_adjExpirationDate" />
+        </FormField>
+        @if (_adjustingItem.IsSerialTracked)
+        {
+          <FormField Label="Serial numbers (one per unit; comma or newline separated)" For="adj-serials">
+            <textarea id="adj-serials" class="erp-input mono" rows="4" @bind="_adjSerialNumbers" placeholder="SN-1001&#10;SN-1002"></textarea>
+          </FormField>
+        }
       </FieldGrid>
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_busy" OnClick="AdjustStockAsync">Post adjustment</Button>
@@ -79,6 +95,8 @@
     <ChildContent>
       <DataColumn TItem="StockItemDto" Title="SKU" SortBy="x => x.Sku"><span class="mono">@context.Sku</span></DataColumn>
       <DataColumn TItem="StockItemDto" Title="Name" SortBy="x => x.Name">@context.Name</DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Barcode"><span class="mono">@(context.BarcodeValue ?? "—")</span></DataColumn>
+      <DataColumn TItem="StockItemDto" Title="Tracking">@(context.IsSerialTracked ? "Serial" : "Quantity")</DataColumn>
       <DataColumn TItem="StockItemDto" Title="UOM"><span class="mono">@context.Uom</span></DataColumn>
       <DataColumn TItem="StockItemDto" Title="On hand" Numeric="true" SortBy="x => x.TotalOnHand"><Amount Value="@context.TotalOnHand" /></DataColumn>
       <DataColumn TItem="StockItemDto" Title="Reserved" Numeric="true" SortBy="x => x.TotalReserved"><Amount Value="@context.TotalReserved" /></DataColumn>
@@ -105,6 +123,9 @@
   private string _sku = string.Empty;
   private string _name = string.Empty;
   private string _uom = "EA";
+  private string _barcode = string.Empty;
+  private bool _serialTracked;
+  private string _search = string.Empty;
   private decimal _reorderPoint = 10m;
 
   private StockItemDto? _adjustingItem;
@@ -112,13 +133,15 @@
   private decimal _adjDelta = 10m;
   private string _adjRef = string.Empty;
   private string? _adjLot;
+  private DateOnly? _adjExpirationDate;
+  private string _adjSerialNumbers = string.Empty;
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
 
   private async Task LoadAsync()
   {
     _loading = true;
-    var itemsTask = Sender.Send(new GetStockOverviewQuery());
+    var itemsTask = Sender.Send(new GetStockOverviewQuery(_search));
     var whTask = Sender.Send(new GetWarehousesQuery());
     await Task.WhenAll(itemsTask, whTask);
 
@@ -131,12 +154,14 @@
   {
     _busy = true;
     _error = null;
-    var res = await Sender.Send(new CreateStockItemCommand(_sku, _name, _uom, _reorderPoint));
+    var res = await Sender.Send(new CreateStockItemCommand(_sku, _name, _uom, _reorderPoint, _barcode, _serialTracked));
     if (res.IsSuccess)
     {
       Toasts.Success("SKU created", res.Value.Sku);
       _sku = string.Empty;
       _name = string.Empty;
+      _barcode = string.Empty;
+      _serialTracked = false;
       _showCreate = false;
       await LoadAsync();
     }
@@ -147,12 +172,19 @@
     _busy = false;
   }
 
+  private async Task SearchOnEnter(KeyboardEventArgs args)
+  {
+    if (args.Key == "Enter") await LoadAsync();
+  }
+
   private void StartAdjust(StockItemDto item)
   {
     _adjustingItem = item;
     _adjWarehouseId = _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
     _adjRef = string.Empty;
     _adjLot = null;
+    _adjExpirationDate = null;
+    _adjSerialNumbers = string.Empty;
     _error = null;
   }
 
@@ -161,7 +193,8 @@
     if (_adjustingItem is null) return;
     _busy = true;
     _error = null;
-    var res = await Sender.Send(new AdjustStockCommand(_adjustingItem.Id, _adjWarehouseId, _adjDelta, _adjRef, "DEFAULT", _adjLot));
+    var serials = _adjSerialNumbers.Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var res = await Sender.Send(new AdjustStockCommand(_adjustingItem.Id, _adjWarehouseId, _adjDelta, _adjRef, "DEFAULT", _adjLot, _adjExpirationDate, serials));
     if (res.IsSuccess)
     {
       Toasts.Success("Stock updated", _adjustingItem.Sku);

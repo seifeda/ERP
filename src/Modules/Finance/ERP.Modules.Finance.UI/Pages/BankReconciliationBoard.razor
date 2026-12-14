@@ -8,6 +8,7 @@
 <PageHeader Title="Bank reconciliation"
             Description="Match imported bank statement lines against recorded invoice payments.">
   <Actions>
+    <Button Variant="secondary" IconName="upload" OnClick="() => _showImport = !_showImport">@(_showImport ? "Close import" : "Import CSV")</Button>
     <Button Variant="primary" IconName="@(_showAdd ? "x" : "plus")" OnClick="() => _showAdd = !_showAdd">
       @(_showAdd ? "Cancel" : "Add statement line")
     </Button>
@@ -54,6 +55,14 @@
   </Panel>
 }
 
+@if (_showImport)
+{
+  <Panel Title="Import bank statement CSV">
+    <p class="text-muted">CSV columns: <span class="mono">bank_account,date,description,amount,currency,reference</span>. Use ISO dates (yyyy-MM-dd) and signed amounts.</p>
+    <InputFile OnChange="ImportCsvAsync" accept=".csv,text/csv" />
+  </Panel>
+}
+
 <div class="erp-field-grid">
   <Panel Title="Bank statement lines" NoPadding="true">
     <DataTable TItem="BankStatementLineDto"
@@ -68,6 +77,24 @@
         <DataColumn TItem="BankStatementLineDto" Title="Status">
           <StatusBadge Tone="@(context.IsReconciled ? "success" : "warning")"
                        Label="@(context.IsReconciled ? "Reconciled" : "Unmatched")" />
+        </DataColumn>
+        <DataColumn TItem="BankStatementLineDto" Title="Suggestions">
+          @if (!context.IsReconciled)
+          {
+            var candidates = SuggestionsFor(context.Id);
+            if (candidates.Count == 0) { <span class="text-muted">No close match</span> }
+            else
+            {
+              @foreach (var suggestion in candidates)
+              {
+                <div style="margin-bottom:var(--space-1)">
+                  <Button Variant="secondary" Size="sm" Disabled="_busy" OnClick="() => ReconcileAsync(suggestion.PaymentId, context.Id)">
+                    @suggestion.PaymentNumber · @suggestion.Reason
+                  </Button>
+                </div>
+              }
+            }
+          }
         </DataColumn>
         <DataColumn TItem="BankStatementLineDto" Title="Select">
           @if (!context.IsReconciled)
@@ -110,6 +137,7 @@
   private BankReconciliationBoardDto? _board;
   private bool _loading = true;
   private bool _showAdd;
+  private bool _showImport;
   private bool _busy;
   private string? _error;
 
@@ -148,16 +176,69 @@
     _busy = false;
   }
 
-  private async Task ReconcileAsync(Guid paymentId)
+  private async Task ImportCsvAsync(InputFileChangeEventArgs args)
   {
-    if (_selectedLineId == Guid.Empty) return;
     _busy = true;
     _error = null;
-    var res = await Sender.Send(new ReconcilePaymentCommand(_selectedLineId, paymentId));
+    try
+    {
+      await using var stream = args.File.OpenReadStream(5 * 1024 * 1024);
+      using var reader = new StreamReader(stream);
+      using var parser = new Microsoft.VisualBasic.FileIO.TextFieldParser(reader)
+      {
+        TextFieldType = Microsoft.VisualBasic.FileIO.FieldType.Delimited,
+        HasFieldsEnclosedInQuotes = true,
+        TrimWhiteSpace = true
+      };
+      parser.SetDelimiters(",");
+      var headers = parser.ReadFields()?.Select((value, index) => (Key: value.Trim().ToLowerInvariant(), Index: index)).ToDictionary(x => x.Key, x => x.Index);
+      var required = new[] { "bank_account", "date", "description", "amount", "currency", "reference" };
+      if (headers is null || required.Any(x => !headers.ContainsKey(x))) throw new InvalidDataException("CSV header must include bank_account,date,description,amount,currency,reference.");
+
+      var rows = new List<BankStatementImportRow>();
+      var rowNumber = 1;
+      while (!parser.EndOfData)
+      {
+        rowNumber++;
+        var values = parser.ReadFields();
+        if (values is null || values.All(string.IsNullOrWhiteSpace)) continue;
+        if (rows.Count >= 10000) throw new InvalidDataException("A statement import can contain at most 10,000 rows.");
+        string Field(string name) => headers[name] < values.Length ? values[headers[name]].Trim() : string.Empty;
+        if (!DateOnly.TryParseExact(Field("date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) throw new InvalidDataException($"Row {rowNumber}: date must use yyyy-MM-dd.");
+        if (!decimal.TryParse(Field("amount"), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)) throw new InvalidDataException($"Row {rowNumber}: amount is not a valid number.");
+        rows.Add(new BankStatementImportRow(Field("bank_account"), date, Field("description"), amount, Field("currency"), Field("reference")));
+      }
+      if (rows.Count == 0) throw new InvalidDataException("The CSV file contains no transaction rows.");
+
+      var result = await Sender.Send(new ImportBankStatementCommand(rows));
+      if (result.IsFailure) _error = result.Error.Message;
+      else
+      {
+        var value = result.Value;
+        Toasts.Success("Statement imported", $"{value.ImportedCount} imported; {value.DuplicateCount} duplicates skipped; {value.InvalidCount} invalid.");
+        _showImport = false;
+        _error = value.Errors.FirstOrDefault();
+        await LoadAsync();
+      }
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or Microsoft.VisualBasic.FileIO.MalformedLineException or InvalidOperationException)
+    {
+      _error = ex.Message;
+    }
+    finally { _busy = false; }
+  }
+
+  private async Task ReconcileAsync(Guid paymentId, Guid? statementLineId = null)
+  {
+    var lineId = statementLineId ?? _selectedLineId;
+    if (lineId == Guid.Empty) return;
+    _busy = true;
+    _error = null;
+    var res = await Sender.Send(new ReconcilePaymentCommand(lineId, paymentId));
     if (res.IsSuccess)
     {
       Toasts.Success("Payment reconciled");
-      _selectedLineId = Guid.Empty;
+      if (_selectedLineId == lineId) _selectedLineId = Guid.Empty;
       await LoadAsync();
     }
     else
@@ -166,4 +247,7 @@
     }
     _busy = false;
   }
+
+  private List<BankPaymentMatchSuggestionDto> SuggestionsFor(Guid statementLineId) =>
+    _board?.MatchSuggestions.Where(x => x.StatementLineId == statementLineId).OrderByDescending(x => x.Score).ToList() ?? [];
 }

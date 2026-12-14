@@ -1,0 +1,39 @@
+@page "/inventory/replenishment"
+@rendermode InteractiveServer
+@inject ISender Sender
+
+<PageTitle>Replenishment — Ledger ERP</PageTitle>
+<PageHeader Title="Replenishment" Description="Review items below their reorder point and the quantity needed to restore the configured threshold.">
+  <Actions><Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button></Actions>
+</PageHeader>
+
+<Banner Tone="info" Title="Suggested quantities">Suggestions use total available stock across warehouses (on hand minus reserved) and each item's reorder point. Review supplier, lead time, and order multiple before creating a purchase order.</Banner>
+
+<Panel NoPadding="true">
+  <DataTable TItem="StockReplenishmentDto" Items="_rows" Loading="_loading" EmptyTitle="Stock levels are healthy" EmptyDescription="No active items are currently below their reorder point.">
+    <ChildContent>
+      <DataColumn TItem="StockReplenishmentDto" Title="SKU" SortBy="x => x.Sku"><span class="mono">@context.Sku</span></DataColumn>
+      <DataColumn TItem="StockReplenishmentDto" Title="Item" SortBy="x => x.ItemName">@context.ItemName</DataColumn>
+      <DataColumn TItem="StockReplenishmentDto" Title="On hand" Numeric="true"><Amount Value="@context.TotalOnHand" /></DataColumn>
+      <DataColumn TItem="StockReplenishmentDto" Title="Reserved" Numeric="true"><Amount Value="@context.TotalReserved" /></DataColumn>
+      <DataColumn TItem="StockReplenishmentDto" Title="Available" Numeric="true"><Amount Value="@context.Available" /></DataColumn>
+      <DataColumn TItem="StockReplenishmentDto" Title="Reorder point" Numeric="true"><Amount Value="@context.ReorderPoint" /></DataColumn>
+      <DataColumn TItem="StockReplenishmentDto" Title="Suggested quantity" Numeric="true"><strong><Amount Value="@context.SuggestedOrderQuantity" /> <span class="mono">@context.Uom</span></strong></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<StockReplenishmentDto>? _rows;
+  private bool _loading = true;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var result = await Sender.Send(new GetStockReplenishmentQuery());
+    if (result.IsSuccess) _rows = result.Value.ToList();
+    _loading = false;
+  }
+}

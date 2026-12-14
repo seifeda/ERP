@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\ERP.SharedKernel\ERP.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\Identity\ERP.Modules.Identity.Contracts\ERP.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="..\ERP.Modules.HR.Domain\ERP.Modules.HR.Domain.csproj" />
     <ProjectReference Include="..\ERP.Modules.HR.Contracts\ERP.Modules.HR.Contracts.csproj" />
   </ItemGroup>

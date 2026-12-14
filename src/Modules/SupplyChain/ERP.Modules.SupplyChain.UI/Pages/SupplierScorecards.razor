@@ -1,0 +1,71 @@
+@page "/supplychain/scorecards"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Supplier Scorecards — Ledger ERP</PageTitle>
+
+<PageHeader Title="Supplier performance scorecards"
+            Description="Track vendor on-time delivery, quality pass rates, lead times, and composite scores." />
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+<Panel Title="Record vendor performance">
+  <div class="erp-form" style="margin-bottom:var(--space-4);">
+    <FieldGrid>
+      <FormField Label="Vendor code" For="sc-code"><input id="sc-code" class="erp-input mono" @bind="_vendorCode" placeholder="V-001" /></FormField>
+      <FormField Label="Vendor name" For="sc-name"><input id="sc-name" class="erp-input" @bind="_vendorName" placeholder="Steel Co" /></FormField>
+      <FormField Label="Period" For="sc-period"><input id="sc-period" class="erp-input mono" @bind="_period" placeholder="2026-Q4" /></FormField>
+      <FormField Label="On-time delivery (%)" For="sc-otd"><input id="sc-otd" type="number" step="0.1" class="erp-input mono" @bind="_otd" /></FormField>
+      <FormField Label="Quality pass rate (%)" For="sc-qc"><input id="sc-qc" type="number" step="0.1" class="erp-input mono" @bind="_qc" /></FormField>
+      <FormField Label="Avg lead time (days)" For="sc-lt"><input id="sc-lt" type="number" class="erp-input mono" @bind="_leadTime" /></FormField>
+    </FieldGrid>
+    <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="RecordAsync">Save scorecard</Button></div>
+  </div>
+
+  <DataTable TItem="SupplierScorecardDto" Items="_scorecards" Loading="_loading" EmptyTitle="No scorecards yet" EmptyDescription="Record vendor delivery and quality metrics to rank suppliers.">
+    <ChildContent>
+      <DataColumn TItem="SupplierScorecardDto" Title="Vendor"><span class="mono">@context.VendorCode</span> @context.VendorName</DataColumn>
+      <DataColumn TItem="SupplierScorecardDto" Title="Period"><span class="mono">@context.PeriodLabel</span></DataColumn>
+      <DataColumn TItem="SupplierScorecardDto" Title="OTD %"><span class="mono">@context.OnTimeDeliveryPct.ToString("N1")%</span></DataColumn>
+      <DataColumn TItem="SupplierScorecardDto" Title="Quality %"><span class="mono">@context.QualityPassRatePct.ToString("N1")%</span></DataColumn>
+      <DataColumn TItem="SupplierScorecardDto" Title="Lead time"><span class="mono">@context.AverageLeadTimeDays d</span></DataColumn>
+      <DataColumn TItem="SupplierScorecardDto" Title="Composite">
+        <StatusBadge Tone="@(context.CompositeScore >= 90m ? "success" : context.CompositeScore >= 75m ? "warning" : "danger")"
+                     Label="@($"{context.CompositeScore:N1}")" />
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private List<SupplierScorecardDto>? _scorecards;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _vendorCode = string.Empty, _vendorName = string.Empty, _period = "2026-Q4";
+  private decimal _otd = 95m, _qc = 98m;
+  private int _leadTime = 7;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var r = await Sender.Send(new GetSupplierScorecardsQuery());
+    if (r.IsSuccess) _scorecards = r.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task RecordAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new RecordSupplierScorecardCommand(_vendorCode, _vendorName, _period, _otd, _qc, _leadTime));
+    if (res.IsSuccess) { Toasts.Success("Scorecard recorded", res.Value.VendorCode); _vendorCode = _vendorName = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

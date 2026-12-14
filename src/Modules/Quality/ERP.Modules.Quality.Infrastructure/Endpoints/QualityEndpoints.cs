@@ -29,6 +29,22 @@ public static class QualityEndpoints
         group.MapPost("/ncr/{id:guid}/close", async (Guid id, CloseNcrRequest body, ISender sender, CancellationToken ct) =>
             (await sender.Send(new CloseNcrCommand(id, body.RootCause, body.CorrectiveAction), ct)).ToHttpResult())
             .RequirePermission(QualityPermissions.NcrWrite);
+
+        group.MapGet("/plans", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetInspectionPlansQuery(), ct)).ToHttpResult())
+            .RequirePermission(QualityPermissions.InspectionsRead);
+
+        group.MapPost("/plans", async (CreateInspectionPlanCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/quality/plans/{dto.Id}"))
+            .RequirePermission(QualityPermissions.InspectionsWrite);
+
+        group.MapGet("/calibrations", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetCalibrationRecordsQuery(), ct)).ToHttpResult())
+            .RequirePermission(QualityPermissions.InspectionsRead);
+
+        group.MapPost("/calibrations", async (RecordCalibrationCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/quality/calibrations/{dto.Id}"))
+            .RequirePermission(QualityPermissions.InspectionsWrite);
     }
 }
 

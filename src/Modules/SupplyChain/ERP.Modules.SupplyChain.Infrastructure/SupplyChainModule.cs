@@ -26,7 +26,8 @@ public sealed class SupplyChainModule : IModule
         Navigation:
         [
             new("Shipments & landed cost", "/supplychain/shipments", SupplyChainPermissions.ShipmentsRead),
-            new("Carriers", "/supplychain/carriers", SupplyChainPermissions.ShipmentsRead)
+            new("Carriers", "/supplychain/carriers", SupplyChainPermissions.ShipmentsRead),
+            new("Supplier scorecards", "/supplychain/scorecards", SupplyChainPermissions.ShipmentsRead)
         ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -42,6 +43,9 @@ public sealed class SupplyChainModule : IModule
         services.AddScoped<IRequestHandler<DispatchShipmentCommand, Result>, DispatchShipmentHandler>();
         services.AddScoped<IRequestHandler<DeliverShipmentCommand, Result>, DeliverShipmentHandler>();
         services.AddScoped<IRequestHandler<GetShipmentsQuery, Result<IReadOnlyList<ShipmentDto>>>, GetShipmentsHandler>();
+        services.AddScoped<IRequestHandler<RecordSupplierScorecardCommand, Result<SupplierScorecardDto>>, RecordSupplierScorecardHandler>();
+        services.AddScoped<IRequestHandler<GetSupplierScorecardsQuery, Result<IReadOnlyList<SupplierScorecardDto>>>, GetSupplierScorecardsHandler>();
+        services.AddScoped<IRequestHandler<CalculateLandedCostAllocationQuery, Result<LandedCostAllocationDto>>, CalculateLandedCostAllocationHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

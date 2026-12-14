@@ -43,9 +43,21 @@ public static class ManufacturingEndpoints
             .RequirePermission(ManufacturingPermissions.OrdersWrite);
 
         group.MapPost("/orders/{id:guid}/complete", async (Guid id, CompleteOrderRequest body, ISender sender, CancellationToken ct) =>
-            (await sender.Send(new CompleteProductionOrderCommand(id, body.CompletedQty, body.ScrapQty), ct)).ToHttpResult())
+            (await sender.Send(new CompleteProductionOrderCommand(id, body.CompletedQty, body.ScrapQty, body.SerialNumbers, body.BackflushComponents), ct)).ToHttpResult())
+            .RequirePermission(ManufacturingPermissions.OrdersWrite);
+
+        group.MapGet("/mrp", async (Guid bomId, decimal demandQty, Guid? warehouseId, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new RunMrpQuery(bomId, demandQty, warehouseId), ct)).ToHttpResult())
+            .RequirePermission(ManufacturingPermissions.OrdersRead);
+
+        group.MapGet("/shop-floor", async (Guid? productionOrderId, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetShopFloorLogsQuery(productionOrderId), ct)).ToHttpResult())
+            .RequirePermission(ManufacturingPermissions.OrdersRead);
+
+        group.MapPost("/shop-floor", async (LogShopFloorTimeCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/manufacturing/shop-floor/{dto.Id}"))
             .RequirePermission(ManufacturingPermissions.OrdersWrite);
     }
 }
 
-public sealed record CompleteOrderRequest(decimal CompletedQty, decimal ScrapQty = 0m);
+public sealed record CompleteOrderRequest(decimal CompletedQty, decimal ScrapQty = 0m, string[]? SerialNumbers = null, bool BackflushComponents = true);

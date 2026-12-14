@@ -1,10 +1,85 @@
 @inherits LayoutComponentBase
+@using ERP.Modules.Identity.Contracts
+@using Microsoft.Extensions.Hosting
 @inject IEnumerable<ModuleDescriptor> Modules
 @inject ICurrentUser CurrentUser
 @inject ITenantContext TenantContext
+@inject ITenantAccessContract TenantAccess
+@inject IHostEnvironment HostEnvironment
+@inject NavigationManager Nav
 
-<AppShell Modules="Modules.ToList()"
+<AppShell Modules="_visibleModules"
           UserDisplayName="@CurrentUser.DisplayName"
           TenantCode="@TenantContext.TenantCode">
-  @Body
+  <TopbarActions>
+    @if (HostEnvironment.IsDevelopment())
+    {
+      <select aria-label="Switch development user persona"
+              class="erp-input"
+              style="width:auto; height:30px; padding:0 var(--space-2); font-size:var(--text-xs);"
+              value="@CurrentUser.UserId"
+              @onchange="SwitchPersona">
+        <option value="dev-admin">Dev Admin (*)</option>
+        <option value="maker-fin">Finance Maker</option>
+        <option value="checker-fin">Finance Checker</option>
+        <option value="buyer-proc">Procurement Buyer</option>
+        <option value="approver-proc">Procurement Approver</option>
+        <option value="hr-officer">HR Officer</option>
+        <option value="hr-manager">HR Manager</option>
+      </select>
+    }
+  </TopbarActions>
+  <ChildContent>
+    @Body
+  </ChildContent>
 </AppShell>
+
+@code {
+  private IReadOnlyList<ModuleDescriptor> _visibleModules = [];
+
+  protected override async Task OnInitializedAsync()
+  {
+    var enabled = await TenantAccess.GetEnabledModulesAsync(TenantContext.TenantId);
+    var allowAll = enabled.Contains("*");
+
+    var filtered = new List<ModuleDescriptor>();
+    foreach (var mod in Modules.OrderBy(m => m.Order))
+    {
+      var isIdentity = string.Equals(mod.Name, "Identity", StringComparison.OrdinalIgnoreCase);
+      if (!isIdentity && !allowAll && !enabled.Contains(mod.Name))
+      {
+        continue;
+      }
+
+      var permittedNav = mod.Navigation
+        .Where(item => string.IsNullOrWhiteSpace(item.RequiredPermission) || CurrentUser.HasPermission(item.RequiredPermission))
+        .ToList();
+
+      if (permittedNav.Count > 0)
+      {
+        filtered.Add(mod with { Navigation = permittedNav });
+      }
+    }
+
+    _visibleModules = filtered;
+  }
+
+  private void SwitchPersona(ChangeEventArgs e)
+  {
+    var persona = e.Value?.ToString() ?? "dev-admin";
+    var (userId, name, perms) = persona switch
+    {
+      "maker-fin" => ("maker-fin", "Finance Maker", "finance.accounts.read,finance.journals.read,finance.journals.write,finance.invoices.read,finance.invoices.write"),
+      "checker-fin" => ("checker-fin", "Finance Checker", "finance.accounts.read,finance.journals.read,finance.journals.post,finance.periods.close,finance.reports.read"),
+      "buyer-proc" => ("buyer-proc", "Procurement Buyer", "procurement.vendors.read,procurement.orders.read,procurement.orders.write,procurement.receipts.write,procurement.invoices.read,procurement.invoices.write"),
+      "approver-proc" => ("approver-proc", "Procurement Approver", "procurement.vendors.read,procurement.orders.read,procurement.orders.approve,procurement.invoices.read"),
+      "hr-officer" => ("hr-officer", "HR Officer", "hr.employees.read,hr.employees.write,hr.leave.read,hr.leave.write,hr.attendance.read"),
+      "hr-manager" => ("hr-manager", "HR Manager", "hr.employees.read,hr.employees.write,hr.leave.read,hr.leave.approve,hr.payroll.read,hr.payroll.run"),
+      _ => ("dev-admin", "Seife (Dev Admin)", "*")
+    };
+
+    var returnUrl = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+    var url = $"/dev/switch-context?userId={Uri.EscapeDataString(userId)}&name={Uri.EscapeDataString(name)}&permissions={Uri.EscapeDataString(perms)}&returnUrl={Uri.EscapeDataString(returnUrl)}";
+    Nav.NavigateTo(url, forceLoad: true);
+  }
+}

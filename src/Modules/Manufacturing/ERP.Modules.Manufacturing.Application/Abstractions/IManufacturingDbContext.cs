@@ -9,6 +9,7 @@ public interface IManufacturingDbContext
     DbSet<WorkCenter> WorkCenters { get; }
     DbSet<Bom> Boms { get; }
     DbSet<ProductionOrder> ProductionOrders { get; }
+    DbSet<ShopFloorLog> ShopFloorLogs { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

@@ -1,0 +1,148 @@
+@page "/inventory/picking"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Directed picking — Ledger ERP</PageTitle>
+<PageHeader Title="Directed picking" Description="Create bin and lot ordered pick waves, record the actual quantity or serials picked, and post stock issues.">
+  <Actions>
+    <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh</Button>
+    <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">@(_showCreate ? "Cancel" : "New pick wave")</Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Pick action failed">@_error</Banner> }
+<Banner Tone="info" Title="Pick planning">Suggestions use available, non-expired stock. Bins are sorted by earliest expiration first, then bin code. The wave posts stock issues directly.</Banner>
+
+@if (_showCreate)
+{
+  <Panel Title="Plan pick wave">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Warehouse" For="pick-wh"><select id="pick-wh" class="erp-select" @bind="_warehouseId"><option value="@Guid.Empty">Select warehouse...</option>@foreach (var w in _warehouses) { <option value="@w.Id">@w.Code — @w.Name</option> }</select></FormField>
+        <FormField Label="Stock item" For="pick-item"><select id="pick-item" class="erp-select" @bind="_stockItemId"><option value="@Guid.Empty">Select SKU...</option>@foreach (var item in _items) { <option value="@item.Id">@item.Sku — @item.Name</option> }</select></FormField>
+        <FormField Label="Quantity" For="pick-qty"><input id="pick-qty" type="number" min="0.0001" step="0.0001" class="erp-input tabular-nums" @bind="_quantity" /></FormField>
+        <FormField Label="Source reference" For="pick-ref"><input id="pick-ref" class="erp-input mono" @bind="_reference" placeholder="Transfer, work ticket, or order reference" /></FormField>
+      </FieldGrid>
+      <Button Variant="primary" IconName="check" Loading="_busy" OnClick="CreateAsync">Plan pick</Button>
+    </div>
+  </Panel>
+}
+
+<Panel Title="Pick waves" NoPadding="true">
+  <DataTable TItem="PickWaveSummaryDto" Items="_waves" Loading="_loading" EmptyTitle="No pick waves" EmptyDescription="Plan a pick wave to get bin and lot directions.">
+    <ChildContent>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Wave"><span class="mono">@context.Number</span></DataColumn>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Reference"><span class="mono">@context.Reference</span></DataColumn>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Warehouse">@context.WarehouseCode</DataColumn>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Progress">@context.PickedLineCount / @context.LineCount</DataColumn>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Created"><span class="tabular-nums">@context.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Status"><StatusBadge Tone="@(context.Status == PickWaveStatus.Posted ? "success" : "warning")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="PickWaveSummaryDto" Title="Action"><Button Variant="secondary" Size="sm" OnClick="() => OpenAsync(context.Id)">Open</Button></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@if (_selected is not null)
+{
+  <Panel Title="@($"Pick wave {_selected.Summary.Number} — {_selected.Summary.Reference}")">
+    @if (_selected.Summary.Status == PickWaveStatus.Open)
+    {
+      <div style="display:flex;justify-content:flex-end;margin-bottom:var(--space-3)">
+        <Button Variant="primary" IconName="check" Disabled="@(_busy || _selected.Summary.PickedLineCount != _selected.Summary.LineCount)" Loading="_busy" OnClick="PostAsync">Post picked stock</Button>
+      </div>
+    }
+    <DataTable TItem="PickWaveLineDto" Items="_selected.Lines" EmptyTitle="No pick directions" EmptyDescription="This pick wave has no stock lines.">
+      <ChildContent>
+        <DataColumn TItem="PickWaveLineDto" Title="SKU"><span class="mono">@context.Sku</span></DataColumn>
+        <DataColumn TItem="PickWaveLineDto" Title="Item">@context.ItemName</DataColumn>
+        <DataColumn TItem="PickWaveLineDto" Title="Pick from"><strong class="mono">@context.BinCode</strong></DataColumn>
+        <DataColumn TItem="PickWaveLineDto" Title="Lot / expiry"><span class="mono">@(context.LotNumber ?? "—") / @(context.ExpirationDate?.ToString("yyyy-MM-dd") ?? "—")</span></DataColumn>
+        <DataColumn TItem="PickWaveLineDto" Title="Suggested" Numeric="true"><Amount Value="@context.SuggestedQuantity" /></DataColumn>
+        <DataColumn TItem="PickWaveLineDto" Title="Picked">
+          @if (_selected.Summary.Status == PickWaveStatus.Open)
+          {
+            @if (context.IsSerialTracked)
+            {
+              <div style="min-width:260px">
+                <small class="text-muted">Suggested serials: @string.Join(", ", context.SuggestedSerialNumbers)</small>
+                <textarea class="erp-input mono" rows="3" value="@SerialInput(context)" @oninput="e => UpdateSerialInput(context.Id, e)" placeholder="Scan each picked serial"></textarea>
+                <Button Variant="secondary" Size="sm" Disabled="_busy" OnClick="() => SaveSerialPickAsync(context)">Save scan</Button>
+              </div>
+            }
+            else
+            {
+              <input type="number" min="0" step="0.0001" max="@context.SuggestedQuantity" class="erp-input tabular-nums" style="max-width:140px" value="@QuantityValue(context.PickedQuantity)" @onchange="e => SaveQuantityPickAsync(context.Id, e)" />
+            }
+          }
+          else { <span class="tabular-nums">@(context.PickedQuantity?.ToString("N4") ?? "—")</span> }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+}
+
+@code {
+  private List<WarehouseDto> _warehouses = [];
+  private List<StockItemDto> _items = [];
+  private List<PickWaveSummaryDto>? _waves;
+  private PickWaveDetailsDto? _selected;
+  private readonly Dictionary<Guid, string> _serialInputs = [];
+  private Guid _warehouseId, _stockItemId;
+  private decimal _quantity = 1m;
+  private string _reference = string.Empty;
+  private string? _error;
+  private bool _loading = true, _busy, _showCreate;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var warehouses = await Sender.Send(new GetWarehousesQuery()); if (warehouses.IsSuccess) _warehouses = warehouses.Value.ToList();
+    var items = await Sender.Send(new GetStockOverviewQuery()); if (items.IsSuccess) _items = items.Value.ToList();
+    var waves = await Sender.Send(new GetPickWavesQuery()); if (waves.IsSuccess) _waves = waves.Value.ToList();
+    _loading = false;
+  }
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var result = await Sender.Send(new CreatePickWaveCommand(_warehouseId, _stockItemId, _quantity, _reference));
+    if (result.IsSuccess) { _showCreate = false; Toasts.Success("Pick wave planned", result.Value.Summary.Number); await LoadAsync(); await OpenAsync(result.Value.Summary.Id); }
+    else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task OpenAsync(Guid id)
+  {
+    var result = await Sender.Send(new GetPickWaveDetailsQuery(id));
+    if (result.IsSuccess)
+    {
+      _selected = result.Value;
+      foreach (var line in _selected.Lines.Where(x => x.IsSerialTracked)) _serialInputs[line.Id] = string.Join(Environment.NewLine, line.PickedSerialNumbers);
+    }
+    else _error = result.Error.Message;
+  }
+  private async Task SaveQuantityPickAsync(Guid lineId, ChangeEventArgs args)
+  {
+    if (!decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity)) return;
+    var result = await Sender.Send(new RecordPickLineCommand(lineId, quantity));
+    if (result.IsSuccess && _selected is not null) { await OpenAsync(_selected.Summary.Id); await LoadAsync(); } else if (result.IsFailure) _error = result.Error.Message;
+  }
+  private string SerialInput(PickWaveLineDto line) => _serialInputs.GetValueOrDefault(line.Id, string.Join(Environment.NewLine, line.PickedSerialNumbers));
+  private void UpdateSerialInput(Guid lineId, ChangeEventArgs args) => _serialInputs[lineId] = args.Value?.ToString() ?? string.Empty;
+  private async Task SaveSerialPickAsync(PickWaveLineDto line)
+  {
+    var serials = SerialInput(line).Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var result = await Sender.Send(new RecordPickLineCommand(line.Id, null, serials));
+    if (result.IsSuccess && _selected is not null) { Toasts.Success("Pick scan recorded", $"{serials.Length} serials"); await OpenAsync(_selected.Summary.Id); await LoadAsync(); } else if (result.IsFailure) _error = result.Error.Message;
+  }
+  private async Task PostAsync()
+  {
+    if (_selected is null) return;
+    _busy = true; _error = null;
+    var id = _selected.Summary.Id;
+    var result = await Sender.Send(new PostPickWaveCommand(id));
+    if (result.IsSuccess) { Toasts.Success("Pick wave posted"); await LoadAsync(); await OpenAsync(id); } else _error = result.Error.Message;
+    _busy = false;
+  }
+  private static string QuantityValue(decimal? quantity) => quantity?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty;
+}

@@ -79,7 +79,8 @@
         }
         else if (context.Status == SalesOrderStatus.Confirmed)
         {
-          <Button Variant="secondary" Size="sm" OnClick="() => ShipAsync(context.Id)">Mark shipped</Button>
+          <a href="/inventory/picking" class="erp-link">Open pick waves</a>
+          <Button Variant="secondary" Size="sm" OnClick="() => ShipAsync(context.Id)">Ship</Button>
         }
       </DataColumn>
     </ChildContent>
@@ -144,7 +145,7 @@
   {
     _error = null;
     var res = await Sender.Send(new ConfirmSalesOrderCommand(id));
-    if (res.IsSuccess) { Toasts.Success("Order confirmed & stock reserved"); await LoadAsync(); }
+    if (res.IsSuccess) { Toasts.Success("Order confirmed", "Complete its pick wave in Inventory → Directed picking before shipping."); await LoadAsync(); }
     else _error = res.Error.Message;
   }
 

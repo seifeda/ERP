@@ -1,0 +1,78 @@
+@page "/self-service/attendance"
+@attribute [Authorize(Policy = "perm:hr.attendance.self")]
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject ISender Sender
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>My attendance — Ledger ERP</PageTitle>
+<PageHeader Title="My attendance" Description="Clock in and out for your HR-assigned shift." />
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="warning">@_error</Banner> }
+@if (_status is not null)
+{
+  <Panel Title="Today's shift">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Employee">@_status.EmployeeName</FormField>
+        <FormField Label="Company time">@_status.LocalNow.ToString("yyyy-MM-dd HH:mm:ss") (@_status.TimeZoneId)</FormField>
+        <FormField Label="Work date">@(_status.WorkDate?.ToString("yyyy-MM-dd") ?? "—")</FormField>
+        <FormField Label="Assigned shift">@(_status.ShiftStart?.ToString("HH:mm") ?? "—") – @(_status.ShiftEnd?.ToString("HH:mm") ?? "—")</FormField>
+        <FormField Label="Clock in">@(_status.ClockInAt?.ToString("HH:mm:ss") ?? "Not clocked in")</FormField>
+        <FormField Label="Clock out">@(_status.ClockOutAt?.ToString("HH:mm:ss") ?? "Not clocked out")</FormField>
+      </FieldGrid>
+      <p>@_status.Message</p>
+      <div style="display:flex;gap:var(--space-2)">
+        @if (_status.CanClockIn) { <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockInAsync">Clock in</Button> }
+        @if (_status.CanClockOut) { <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ClockOutAsync">Clock out</Button> }
+        @if (!_status.CanClockIn && !_status.CanClockOut) { <Button Variant="secondary" IconName="refresh" OnClick="LoadAsync">Refresh status</Button> }
+      </div>
+    </div>
+  </Panel>
+}
+
+@code {
+  private MyAttendanceStatusDto? _status;
+  private string? _error;
+  private bool _busy;
+  private string _identityUserId = "";
+  private readonly CancellationTokenSource _stop = new();
+  protected override async Task OnInitializedAsync()
+  {
+    var auth = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+    _identityUserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+      ?? auth.User.FindFirst("sub")?.Value ?? "";
+    await LoadAsync();
+    _ = RefreshLoopAsync(_stop.Token);
+  }
+  private async Task LoadAsync()
+  {
+    var result = await Sender.Send(new GetMyAttendanceStatusQuery(_identityUserId));
+    if (result.IsSuccess) { _status = result.Value; _error = null; }
+    else { _status = null; _error = result.Error.Message; }
+  }
+  private async Task ClockInAsync()
+  {
+    _busy = true;
+    var result = await Sender.Send(new ClockInForMeCommand(_identityUserId));
+    if (result.IsSuccess) Toasts.Success("Clock-in recorded"); else _error = result.Error.Message;
+    await LoadAsync(); _busy = false;
+  }
+  private async Task ClockOutAsync()
+  {
+    _busy = true;
+    var result = await Sender.Send(new ClockOutForMeCommand(_identityUserId));
+    if (result.IsSuccess) Toasts.Success("Clock-out recorded"); else _error = result.Error.Message;
+    await LoadAsync(); _busy = false;
+  }
+  private async Task RefreshLoopAsync(CancellationToken ct)
+  {
+    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+    try { while (await timer.WaitForNextTickAsync(ct)) await InvokeAsync(LoadAsync); }
+    catch (OperationCanceledException) { }
+  }
+  public ValueTask DisposeAsync()
+  {
+    _stop.Cancel(); _stop.Dispose(); return ValueTask.CompletedTask;
+  }
+}

@@ -27,6 +27,7 @@ public sealed class AssetsDbContext(
 {
     protected override string Schema => "assets";
     public DbSet<FixedAsset> FixedAssets => Set<FixedAsset>();
+    public DbSet<MaintenanceWorkOrder> MaintenanceWorkOrders => Set<MaintenanceWorkOrder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -43,6 +44,13 @@ public sealed class AssetsDbContext(
             b.Property(x => x.AccumulatedDepreciation).HasPrecision(19, 4);
             b.HasIndex(x => new { x.TenantId, x.AssetTag }).IsUnique();
         });
+        modelBuilder.Entity<MaintenanceWorkOrder>(b =>
+        {
+            b.ToTable("maintenance_work_orders"); b.HasKey(x => x.Id);
+            b.Property(x => x.WorkOrderNumber).HasMaxLength(40).IsRequired();
+            b.Property(x => x.Description).HasMaxLength(400).IsRequired();
+            b.Property(x => x.EstimatedCost).HasPrecision(19, 4);
+        });
     }
 }
 
@@ -54,7 +62,11 @@ public sealed class AssetsModule : IModule
         BasePath: "/assets",
         Icon: "layers",
         Order: 88,
-        Navigation: [new("Fixed asset register", "/assets", AssetsPermissions.AssetsRead)]);
+        Navigation:
+        [
+            new("Fixed asset register", "/assets", AssetsPermissions.AssetsRead),
+            new("Maintenance & disposal", "/assets/maintenance", AssetsPermissions.AssetsRead)
+        ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -64,6 +76,10 @@ public sealed class AssetsModule : IModule
         services.AddScoped<IRequestHandler<AcquireAssetCommand, Result<AssetDto>>, AcquireAssetHandler>();
         services.AddScoped<IRequestHandler<RunDepreciationCommand, Result<decimal>>, RunDepreciationHandler>();
         services.AddScoped<IRequestHandler<GetAssetsQuery, Result<IReadOnlyList<AssetDto>>>, GetAssetsHandler>();
+        services.AddScoped<IRequestHandler<ScheduleMaintenanceCommand, Result<MaintenanceWorkOrderDto>>, ScheduleMaintenanceHandler>();
+        services.AddScoped<IRequestHandler<CompleteMaintenanceCommand, Result>, CompleteMaintenanceHandler>();
+        services.AddScoped<IRequestHandler<GetMaintenanceWorkOrdersQuery, Result<IReadOnlyList<MaintenanceWorkOrderDto>>>, GetMaintenanceWorkOrdersHandler>();
+        services.AddScoped<IRequestHandler<DisposeAssetCommand, Result<AssetDisposalResultDto>>, DisposeAssetHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -75,5 +91,17 @@ public sealed class AssetsModule : IModule
             .RequirePermission(AssetsPermissions.AssetsWrite);
         group.MapPost("/depreciation/run", async (ISender sender, CancellationToken ct) => (await sender.Send(new RunDepreciationCommand(), ct)).ToHttpResult())
             .RequirePermission(AssetsPermissions.DepreciationRun);
+
+        group.MapGet("/maintenance", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetMaintenanceWorkOrdersQuery(), ct)).ToHttpResult())
+            .RequirePermission(AssetsPermissions.AssetsRead);
+        group.MapPost("/maintenance", async (ScheduleMaintenanceCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/assets/maintenance/{d.Id}"))
+            .RequirePermission(AssetsPermissions.AssetsWrite);
+        group.MapPost("/maintenance/{id:guid}/complete", async (Guid id, ISender sender, CancellationToken ct) => (await sender.Send(new CompleteMaintenanceCommand(id), ct)).ToHttpResult())
+            .RequirePermission(AssetsPermissions.AssetsWrite);
+        group.MapPost("/{id:guid}/dispose", async (Guid id, DisposeAssetRequest body, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new DisposeAssetCommand(id, body.Proceeds), ct)).ToHttpResult())
+            .RequirePermission(AssetsPermissions.AssetsWrite);
     }
 }
+
+public sealed record DisposeAssetRequest(decimal Proceeds);

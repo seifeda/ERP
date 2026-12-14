@@ -11,6 +11,9 @@ namespace ERP.Modules.Support.Application.Tickets;
 public interface ISupportDbContext
 {
     DbSet<SupportTicket> Tickets { get; }
+    DbSet<KnowledgeArticle> KnowledgeArticles { get; }
+    DbSet<WarrantyRecord> WarrantyRecords { get; }
+    DbSet<FieldServiceDispatch> FieldServiceDispatches { get; }
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

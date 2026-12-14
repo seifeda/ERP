@@ -37,5 +37,17 @@ public static class SupplyChainEndpoints
         group.MapPost("/shipments/{id:guid}/deliver", async (Guid id, ISender sender, CancellationToken ct) =>
             (await sender.Send(new DeliverShipmentCommand(id), ct)).ToHttpResult())
             .RequirePermission(SupplyChainPermissions.ShipmentsWrite);
+
+        group.MapGet("/shipments/{id:guid}/landed-cost", async (Guid id, decimal units, ISender sender, CancellationToken ct) =>
+            (await sender.Send(new CalculateLandedCostAllocationQuery(id, units), ct)).ToHttpResult())
+            .RequirePermission(SupplyChainPermissions.ShipmentsRead);
+
+        group.MapGet("/scorecards", async (ISender sender, CancellationToken ct) =>
+            (await sender.Send(new GetSupplierScorecardsQuery(), ct)).ToHttpResult())
+            .RequirePermission(SupplyChainPermissions.ShipmentsRead);
+
+        group.MapPost("/scorecards", async (RecordSupplierScorecardCommand command, ISender sender, CancellationToken ct) =>
+            (await sender.Send(command, ct)).ToCreatedHttpResult(dto => $"/api/v1/supplychain/scorecards/{dto.Id}"))
+            .RequirePermission(SupplyChainPermissions.ShipmentsWrite);
     }
 }

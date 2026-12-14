@@ -131,28 +131,43 @@ public sealed class DevelopmentAuthHandler(
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var opts = Options;
-        var tenantId = Request.Headers.TryGetValue("X-Dev-Tenant", out var th) && Guid.TryParse(th, out var parsed)
+        var tenantIdRaw = Request.Headers.TryGetValue("X-Dev-Tenant", out var th) && !string.IsNullOrWhiteSpace(th)
+            ? th.ToString()
+            : Request.Cookies["erp_dev_tenant"];
+        var tenantId = Guid.TryParse(tenantIdRaw, out var parsed)
             ? parsed
             : opts.DefaultTenantId;
 
+        var tenantCode = Request.Headers.TryGetValue("X-Dev-Tenant-Code", out var tch) && !string.IsNullOrWhiteSpace(tch)
+            ? tch.ToString()
+            : (!string.IsNullOrWhiteSpace(Request.Cookies["erp_dev_tenant_code"]) ? Request.Cookies["erp_dev_tenant_code"]! : opts.DefaultTenantCode);
+
         var userId = Request.Headers.TryGetValue("X-Dev-User", out var uh) && !string.IsNullOrWhiteSpace(uh)
             ? uh.ToString()
-            : opts.DefaultUserId;
+            : (!string.IsNullOrWhiteSpace(Request.Cookies["erp_dev_user"]) ? Request.Cookies["erp_dev_user"]! : opts.DefaultUserId);
+
+        var displayName = Request.Headers.TryGetValue("X-Dev-User-Name", out var unh) && !string.IsNullOrWhiteSpace(unh)
+            ? unh.ToString()
+            : (!string.IsNullOrWhiteSpace(Request.Cookies["erp_dev_name"]) ? Request.Cookies["erp_dev_name"]! : opts.DefaultUserName);
 
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, userId),
             new("sub", userId),
-            new("name", opts.DefaultUserName),
-            new(ClaimTypes.Name, opts.DefaultUserName),
+            new("name", displayName),
+            new(ClaimTypes.Name, displayName),
             new(ClaimTypes.Email, opts.DefaultEmail),
             new(ErpClaimTypes.TenantId, tenantId.ToString()),
-            new(ErpClaimTypes.TenantCode, opts.DefaultTenantCode)
+            new(ErpClaimTypes.TenantCode, tenantCode)
         };
 
-        if (Request.Headers.TryGetValue("X-Dev-Permissions", out var ph) && !string.IsNullOrWhiteSpace(ph))
+        var permsRaw = Request.Headers.TryGetValue("X-Dev-Permissions", out var ph) && !string.IsNullOrWhiteSpace(ph)
+            ? ph.ToString()
+            : Request.Cookies["erp_dev_permissions"];
+
+        if (!string.IsNullOrWhiteSpace(permsRaw))
         {
-            foreach (var p in ph.ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            foreach (var p in permsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 claims.Add(new Claim(ErpClaimTypes.Permission, p));
             }

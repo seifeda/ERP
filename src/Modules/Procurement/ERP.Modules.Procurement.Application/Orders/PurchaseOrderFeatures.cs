@@ -1,3 +1,5 @@
+using ERP.Modules.Finance.Contracts;
+using ERP.Modules.Identity.Contracts;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Procurement.Application.Abstractions;
 using ERP.Modules.Procurement.Contracts.Events;
@@ -5,6 +7,7 @@ using ERP.Modules.Procurement.Domain.Orders;
 using ERP.SharedKernel.Abstractions;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Results;
+using ERP.SharedKernel.Security;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,6 +38,117 @@ public sealed record GoodsReceiptDto(
     decimal QuantityReceived,
     decimal TotalValue,
     DateTimeOffset ReceivedAt);
+
+public sealed record SupplierInvoiceLineInput(Guid PurchaseOrderLineId, decimal Quantity, decimal UnitPrice);
+public sealed record SupplierInvoiceLineDto(string ItemLabel, decimal Quantity, decimal UnitPrice,
+    decimal ReceivedQuantityAvailable, decimal ExpectedUnitPrice, bool IsMatched);
+public sealed record SupplierInvoiceDto(Guid Id, string InvoiceNumber, Guid PurchaseOrderId, string PoNumber,
+    string VendorName, DateOnly InvoiceDate, string Currency, decimal TotalAmount,
+    SupplierInvoiceMatchStatus MatchStatus, IReadOnlyList<SupplierInvoiceLineDto> Lines);
+
+public sealed record RecordSupplierInvoiceCommand(Guid PurchaseOrderId, string InvoiceNumber, DateOnly InvoiceDate,
+    IReadOnlyList<SupplierInvoiceLineInput> Lines) : ICommand<SupplierInvoiceDto>;
+
+public sealed class RecordSupplierInvoiceValidator : AbstractValidator<RecordSupplierInvoiceCommand>
+{
+    public RecordSupplierInvoiceValidator()
+    {
+        RuleFor(x => x.PurchaseOrderId).NotEmpty();
+        RuleFor(x => x.InvoiceNumber).NotEmpty().MaximumLength(80);
+        RuleFor(x => x.Lines).NotEmpty();
+        RuleForEach(x => x.Lines).ChildRules(line =>
+        {
+            line.RuleFor(x => x.PurchaseOrderLineId).NotEmpty();
+            line.RuleFor(x => x.Quantity).GreaterThan(0m);
+            line.RuleFor(x => x.UnitPrice).GreaterThanOrEqualTo(0m);
+        });
+        RuleFor(x => x.Lines).Must(lines => lines.Select(x => x.PurchaseOrderLineId).Distinct().Count() == lines.Count)
+            .WithMessage("Each purchase order line can appear only once on an invoice.");
+    }
+}
+
+public sealed class RecordSupplierInvoiceHandler(
+    IProcurementDbContext db,
+    ITenantContext tenantContext,
+    IFinancePostingContract financePosting)
+    : IRequestHandler<RecordSupplierInvoiceCommand, Result<SupplierInvoiceDto>>
+{
+    public async Task<Result<SupplierInvoiceDto>> Handle(RecordSupplierInvoiceCommand request, CancellationToken ct)
+    {
+        var po = await db.PurchaseOrders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == request.PurchaseOrderId, ct);
+        if (po is null) return Error.NotFound("procurement.po.not_found", "Purchase order was not found.");
+        if (po.Status is PurchaseOrderStatus.Draft or PurchaseOrderStatus.Cancelled)
+            return Error.Conflict("procurement.invoice.po_not_receivable", "Supplier invoices require an approved purchase order.");
+
+        var receiptTotals = await db.GoodsReceipts.Where(x => x.PurchaseOrderId == po.Id)
+            .GroupBy(x => x.StockItemId).Select(g => new { StockItemId = g.Key, Quantity = g.Sum(x => x.QuantityReceived) })
+            .ToDictionaryAsync(x => x.StockItemId, x => x.Quantity, ct);
+        var alreadyInvoiced = await db.SupplierInvoices.Include(x => x.Lines)
+            .Where(x => x.PurchaseOrderId == po.Id).SelectMany(x => x.Lines)
+            .GroupBy(x => x.PurchaseOrderLineId)
+            .Select(g => new { LineId = g.Key, Quantity = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.LineId, x => x.Quantity, ct);
+
+        var lines = new List<(Guid PurchaseOrderLineId, string ItemLabel, decimal Quantity, decimal UnitPrice,
+            decimal ReceivedQuantityAvailable, decimal ExpectedUnitPrice)>();
+        foreach (var input in request.Lines)
+        {
+            var poLine = po.Lines.FirstOrDefault(x => x.Id == input.PurchaseOrderLineId);
+            if (poLine is null) return Error.Validation("procurement.invoice.line_not_on_po", "An invoice line does not belong to the selected purchase order.");
+            var received = receiptTotals.GetValueOrDefault(poLine.StockItemId);
+            var previouslyBilled = alreadyInvoiced.GetValueOrDefault(poLine.Id);
+            lines.Add((poLine.Id, poLine.ItemLabel, input.Quantity, input.UnitPrice,
+                Math.Max(0m, received - previouslyBilled), poLine.UnitPrice));
+        }
+
+        var vendor = await db.Vendors.AsNoTracking().FirstAsync(x => x.Id == po.VendorId, ct);
+        var invoice = SupplierInvoice.Create(tenantContext.TenantId, po.Id, po.VendorId, request.InvoiceNumber,
+            request.InvoiceDate, po.Currency, lines);
+        db.SupplierInvoices.Add(invoice);
+        await db.SaveChangesAsync(ct);
+
+        if (invoice.MatchStatus == SupplierInvoiceMatchStatus.Matched && invoice.TotalAmount > 0m)
+        {
+            await financePosting.CreatePayableInvoiceAsync(
+                vendor.Name,
+                invoice.InvoiceDate,
+                invoice.InvoiceDate.AddDays(30),
+                invoice.TotalAmount,
+                invoice.Currency,
+                $"Auto-posted from 3-way matched Supplier Invoice {invoice.InvoiceNumber} (PO {po.PoNumber})",
+                ct);
+        }
+
+        return ToDto(invoice, po.PoNumber, vendor.Name);
+    }
+
+    internal static SupplierInvoiceDto ToDto(SupplierInvoice invoice, string poNumber, string vendorName) => new(
+        invoice.Id, invoice.InvoiceNumber, invoice.PurchaseOrderId, poNumber, vendorName, invoice.InvoiceDate,
+        invoice.Currency, invoice.TotalAmount, invoice.MatchStatus,
+        invoice.Lines.Select(x => new SupplierInvoiceLineDto(x.ItemLabel, x.Quantity, x.UnitPrice,
+            x.ReceivedQuantityAvailable, x.ExpectedUnitPrice, x.IsMatched)).ToList());
+}
+
+public sealed record GetSupplierInvoicesQuery : IQuery<IReadOnlyList<SupplierInvoiceDto>>;
+public sealed class GetSupplierInvoicesHandler(IProcurementDbContext db)
+    : IRequestHandler<GetSupplierInvoicesQuery, Result<IReadOnlyList<SupplierInvoiceDto>>>
+{
+    public async Task<Result<IReadOnlyList<SupplierInvoiceDto>>> Handle(GetSupplierInvoicesQuery request, CancellationToken ct)
+    {
+        var invoices = await db.SupplierInvoices.AsNoTracking().Include(x => x.Lines)
+            .OrderByDescending(x => x.InvoiceDate).Take(100).ToListAsync(ct);
+        var poIds = invoices.Select(x => x.PurchaseOrderId).Distinct().ToArray();
+        var pos = await db.PurchaseOrders.AsNoTracking().Where(x => poIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.PoNumber, x.VendorId }).ToListAsync(ct);
+        var vendorIds = pos.Select(x => x.VendorId).Distinct().ToArray();
+        var vendors = await db.Vendors.AsNoTracking().Where(x => vendorIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        var poLookup = pos.ToDictionary(x => x.Id);
+        return invoices.Select(x => RecordSupplierInvoiceHandler.ToDto(x,
+            poLookup.GetValueOrDefault(x.PurchaseOrderId)?.PoNumber ?? string.Empty,
+            poLookup.TryGetValue(x.PurchaseOrderId, out var po) ? vendors.GetValueOrDefault(po.VendorId, string.Empty) : string.Empty)).ToList();
+    }
+}
 
 public sealed record CreatePurchaseOrderCommand(
     Guid VendorId,
@@ -122,7 +236,8 @@ public sealed class ApprovePurchaseOrderHandler(
     IProcurementDbContext db,
     ITenantContext tenantContext,
     ICurrentUser currentUser,
-    IDateTimeProvider clock) : IRequestHandler<ApprovePurchaseOrderCommand, Result>
+    IDateTimeProvider clock,
+    ITenantAccessContract tenantAccess) : IRequestHandler<ApprovePurchaseOrderCommand, Result>
 {
     public async Task<Result> Handle(ApprovePurchaseOrderCommand request, CancellationToken ct)
     {
@@ -130,6 +245,17 @@ public sealed class ApprovePurchaseOrderHandler(
         if (po is null)
         {
             return Error.NotFound("procurement.po.not_found", "Purchase order was not found.");
+        }
+
+        var makerCheckerEnabled = await tenantAccess.IsMakerCheckerEnabledAsync(tenantContext.TenantId, ct);
+        var dualControl = MakerCheckerPolicy.EnsureDualControl(
+            makerCheckerEnabled,
+            po.CreatedBy,
+            currentUser.UserId,
+            "approving");
+        if (dualControl.IsFailure)
+        {
+            return dualControl;
         }
 
         var res = po.Approve(clock.UtcNow, currentUser.UserId);
@@ -150,7 +276,8 @@ public sealed record ReceiveGoodsCommand(
     Guid PurchaseOrderId,
     Guid WarehouseId,
     Guid StockItemId,
-    decimal Quantity) : ICommand<GoodsReceiptDto>;
+    decimal Quantity,
+    IReadOnlyCollection<string>? SerialNumbers = null) : ICommand<GoodsReceiptDto>;
 
 public sealed class ReceiveGoodsValidator : AbstractValidator<ReceiveGoodsCommand>
 {
@@ -160,6 +287,7 @@ public sealed class ReceiveGoodsValidator : AbstractValidator<ReceiveGoodsComman
         RuleFor(x => x.WarehouseId).NotEmpty();
         RuleFor(x => x.StockItemId).NotEmpty();
         RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.SerialNumbers).Must(x => x is null || x.Count <= 500).WithMessage("A receipt can include at most 500 serial numbers.");
     }
 }
 
@@ -192,7 +320,7 @@ public sealed class ReceiveGoodsHandler(
         var count = await db.GoodsReceipts.CountAsync(ct);
         var grNumber = $"GR-{clock.TodayUtc:yyyyMM}-{count + 1:D4}";
 
-        var stockRes = await inventory.ReceiveStockAsync(request.StockItemId, request.WarehouseId, request.Quantity, grNumber, ct);
+        var stockRes = await inventory.ReceiveStockAsync(request.StockItemId, request.WarehouseId, request.Quantity, grNumber, request.SerialNumbers, ct);
         if (stockRes.IsFailure)
         {
             return stockRes.Error;

@@ -81,6 +81,12 @@
         <FormField Label="Quantity to receive" For="gr-qty">
           <input id="gr-qty" type="number" step="1" min="1" class="erp-input tabular-nums" @bind="_recQty" />
         </FormField>
+        @if (IsReceivingSerialTracked)
+        {
+          <FormField Label="Serial numbers (one per unit; comma or newline separated)" For="gr-serials">
+            <textarea id="gr-serials" class="erp-input mono" rows="4" @bind="_recSerialNumbers" placeholder="SN-1001&#10;SN-1002"></textarea>
+          </FormField>
+        }
       </FieldGrid>
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_busy" OnClick="ReceiveAsync">Confirm receipt</Button>
@@ -132,6 +138,9 @@
   private PurchaseOrderDto? _receivingPo;
   private Guid _recWarehouseId;
   private decimal _recQty;
+  private string _recSerialNumbers = string.Empty;
+  private bool IsReceivingSerialTracked => _receivingPo is not null && _receivingPo.Lines.FirstOrDefault() is { } line
+    && _items.FirstOrDefault(x => x.Id == line.StockItemId)?.IsSerialTracked == true;
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -184,6 +193,7 @@
     _recWarehouseId = _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
     var line = po.Lines.FirstOrDefault();
     _recQty = line is null ? 0m : line.Quantity - line.ReceivedQuantity;
+    _recSerialNumbers = string.Empty;
     _error = null;
   }
 
@@ -195,7 +205,8 @@
 
     _busy = true;
     _error = null;
-    var res = await Sender.Send(new ReceiveGoodsCommand(_receivingPo.Id, _recWarehouseId, line.StockItemId, _recQty));
+    var serials = _recSerialNumbers.Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var res = await Sender.Send(new ReceiveGoodsCommand(_receivingPo.Id, _recWarehouseId, line.StockItemId, _recQty, serials));
     if (res.IsSuccess)
     {
       Toasts.Success("Goods received", $"{res.Value.ReceiptNumber} added to inventory");

@@ -31,9 +31,35 @@
           <input id="role-desc" class="erp-input" @bind="_description" placeholder="Approves periods and posts journals" />
         </FormField>
       </FieldGrid>
-      <FormField Label="Permissions (comma-separated)" For="role-perms" Hint="e.g. finance.accounts.read, finance.journals.post">
-        <input id="role-perms" class="erp-input mono" @bind="_permissionsText" />
+
+      <div style="display:flex; flex-direction:column; gap:var(--space-2);">
+        <div style="font-size:var(--text-sm); font-weight:600;">Permission catalog</div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:var(--space-3);">
+          @foreach (var group in PermissionCatalog)
+          {
+            <div style="border:1px solid var(--color-border); border-radius:var(--radius-sm); padding:var(--space-2);">
+              <div style="font-size:var(--text-xs); font-weight:600; color:var(--color-text-muted); margin-bottom:var(--space-1);">
+                @group.Key
+              </div>
+              @foreach (var perm in group.Value)
+              {
+                var isChecked = _selectedPermissions.Contains(perm);
+                <label style="display:flex; align-items:center; gap:var(--space-2); font-size:var(--text-xs); margin-bottom:2px;">
+                  <input type="checkbox"
+                         checked="@isChecked"
+                         @onchange="e => TogglePermission(perm, (bool)(e.Value ?? false))" />
+                  <span class="mono">@perm</span>
+                </label>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
+      <FormField Label="Additional permissions (comma-separated)" For="role-perms" Hint="Optional extra claims beyond the catalog above">
+        <input id="role-perms" class="erp-input mono" @bind="_customPermissionsText" placeholder="e.g. analytics.kpi.read" />
       </FormField>
+
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Save role</Button>
         <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
@@ -59,6 +85,16 @@
 </Panel>
 
 @code {
+  private static readonly IReadOnlyDictionary<string, string[]> PermissionCatalog = new Dictionary<string, string[]>
+  {
+    ["Finance"] = ["finance.accounts.read", "finance.accounts.write", "finance.journals.read", "finance.journals.write", "finance.journals.post", "finance.invoices.read", "finance.invoices.write", "finance.periods.close", "finance.reports.read"],
+    ["Procurement"] = ["procurement.vendors.read", "procurement.vendors.write", "procurement.orders.read", "procurement.orders.write", "procurement.orders.approve", "procurement.receipts.write", "procurement.invoices.read", "procurement.invoices.write"],
+    ["Inventory"] = ["inventory.stock.read", "inventory.stock.write", "inventory.picking.write", "inventory.counts.write"],
+    ["Sales"] = ["sales.orders.read", "sales.orders.write", "sales.crm.read", "sales.crm.write"],
+    ["HR"] = ["hr.employees.read", "hr.employees.write", "hr.leave.read", "hr.leave.write", "hr.leave.approve", "hr.attendance.read", "hr.payroll.read", "hr.payroll.run"],
+    ["Identity & Admin"] = ["identity.users.read", "identity.users.write", "identity.roles.read", "identity.roles.write", "identity.tenants.read", "identity.tenants.write", "*"]
+  };
+
   private List<RoleDto>? _roles;
   private bool _loading = true;
   private bool _showCreate;
@@ -66,7 +102,12 @@
   private string? _error;
   private string _name = string.Empty;
   private string? _description;
-  private string _permissionsText = "finance.accounts.read, finance.journals.read";
+  private string _customPermissionsText = string.Empty;
+  private readonly HashSet<string> _selectedPermissions = new(StringComparer.OrdinalIgnoreCase)
+  {
+    "finance.accounts.read",
+    "finance.journals.read"
+  };
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -78,17 +119,25 @@
     _loading = false;
   }
 
+  private void TogglePermission(string permission, bool selected)
+  {
+    if (selected) _selectedPermissions.Add(permission);
+    else _selectedPermissions.Remove(permission);
+  }
+
   private async Task CreateAsync()
   {
     _saving = true;
     _error = null;
-    var perms = _permissionsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var extra = _customPermissionsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var perms = _selectedPermissions.Concat(extra).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     var res = await Sender.Send(new CreateRoleCommand(_name, _description, perms));
     if (res.IsSuccess)
     {
       Toasts.Success("Role created", res.Value.Name);
       _name = string.Empty;
       _description = null;
+      _customPermissionsText = string.Empty;
       _showCreate = false;
       await LoadAsync();
     }

@@ -1,0 +1,21 @@
+# Inventory lot traceability
+
+Receipts can include a lot number and optional expiration date from `/inventory/stock`. The `/inventory/lots` page reports on-hand, reserved and available quantity for each tracked lot and flags lots whose expiration date is before today. Movements retain the lot and expiration used at the time of the transaction.
+
+Reservations use first-expiring-first-out across available, non-expired lots in the default warehouse bin. Expired stock is not reserved, and an explicit issue against an expired lot is rejected. A lot keeps one expiration date across bins and warehouses; later receipts inherit that date when omitted and are rejected if they attempt to change it. Stock without a lot remains usable without expiry handling.
+
+For PostgreSQL, apply `src/Modules/Inventory/ERP.Modules.Inventory.Infrastructure/Persistence/Migrations/001_lot_expiration_tracking.sql` after the `inventory` schema exists. InMemory development databases add these fields through EF `EnsureCreated`.
+
+The cycle count workflow at `/inventory/cycle-counts` snapshots each nonzero stock balance for a warehouse. Users record every counted quantity, then post variances as stock adjustments. Posting is blocked if quantities changed or new balance rows appeared after the snapshot. Refreshing updates the snapshot and clears all entered counts so the warehouse can be recounted. The count session and adjustments are tenant scoped and written together.
+
+For PostgreSQL, also apply `src/Modules/Inventory/ERP.Modules.Inventory.Infrastructure/Persistence/Migrations/002_cycle_counts.sql` after `001_lot_expiration_tracking.sql`. Serial-level identity and RFID capture remain follow-up work.
+
+Stock items can store one unique barcode per tenant. The stock page accepts keyboard-wedge scanners in its search field: scan the code and press Enter to find the SKU. For PostgreSQL, apply `003_item_barcodes.sql` after the other inventory migrations.
+
+The `/inventory/replenishment` page shows active items whose available quantity is below the configured reorder point. Suggested order quantity is the difference between the reorder point and available stock across all warehouses. It is a planning aid; supplier lead times, minimum order quantities and purchase-order creation are not yet included.
+
+Serial tracking is configured on a stock item when it is created. Serial-tracked SKUs use EA units, and receipts require one unique serial number per unit through purchase receiving, production completion, or stock adjustments. Issues require those serials to be available in the selected warehouse, bin and lot. Reservations mark individual serial records with the reservation reference; only that reference can issue them, and the matching reserved balance is released during issue. `/inventory/serials` lists each serial with status and receipt/issue references. Cycle counts snapshot registered serials and let the counter scan the physical serial list. Posting marks missing available serials issued, registers newly found serials, and posts stock movement entries. Missing reserved serials and serials registered elsewhere block posting. Apply `004_serial_tracking.sql` and `005_cycle_count_serial_scans.sql` after the earlier inventory migrations.
+
+An RFID EPC can be assigned to a serial from `/inventory/serials`. EPC values are unique per tenant. `/inventory/rfid` accepts a keyboard-wedge scan and finds the unit; the API also exposes `GET /api/v1/inventory/rfid/lookup?epc=...`. This is the EPC registry and lookup layer; direct vendor reader SDK integration is not included. Apply `006_rfid_epc_tags.sql` after `004_serial_tracking.sql`.
+
+Directed pick waves are managed at `/inventory/picking`. Manual waves choose available, non-expired stock by earliest expiration, then bin code, and record per-bin quantities or serial scans. Confirming a sales order creates a reservation-backed pick wave using the exact reserved bins, lots, and serials. Sales orders cannot be shipped until that full pick wave is posted. Posting checks the stock is still available, writes issue movements, and reduces balances. Apply `007_directed_picking.sql` and then `008_sales_reservation_picking.sql` after the preceding inventory migrations.

@@ -1,0 +1,112 @@
+@page "/assets/maintenance"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Asset Maintenance & Disposal — Ledger ERP</PageTitle>
+
+<PageHeader Title="Preventive maintenance & asset disposal"
+            Description="Schedule maintenance work orders for fixed assets and record asset disposals with gain/loss calculation." />
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Action failed">@_error</Banner> }
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Maintenance work orders">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Asset" For="m-asset">
+          <select id="m-asset" class="erp-input" @bind="_assetId">
+            <option value="">Select fixed asset...</option>
+            @foreach (var a in _assets) { <option value="@a.Id">@a.AssetTag — @a.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Description" For="m-desc"><input id="m-desc" class="erp-input" @bind="_desc" placeholder="Quarterly spindle lubrication" /></FormField>
+        <FormField Label="Scheduled date" For="m-date"><input id="m-date" type="date" class="erp-input" @bind="_schedDate" /></FormField>
+        <FormField Label="Estimated cost" For="m-cost"><input id="m-cost" type="number" step="0.01" class="erp-input mono" @bind="_estCost" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="ScheduleAsync">Schedule maintenance</Button></div>
+    </div>
+
+    <DataTable TItem="MaintenanceWorkOrderDto" Items="_orders" Loading="_loading" EmptyTitle="No maintenance work orders" EmptyDescription="Schedule preventive maintenance for your fixed assets.">
+      <ChildContent>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="WO #"><span class="mono">@context.WorkOrderNumber</span></DataColumn>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="Asset"><span class="mono">@context.AssetTag</span> @context.AssetName</DataColumn>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="Description">@context.Description</DataColumn>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="Date">@context.ScheduledDate.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="Est. Cost"><span class="mono">@context.EstimatedCost.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == MaintenanceStatus.Completed ? "success" : "info")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="MaintenanceWorkOrderDto" Title="Action">
+          @if (context.Status == MaintenanceStatus.Scheduled)
+          {
+            <Button Variant="secondary" Size="sm" OnClick="() => CompleteAsync(context.Id)">Complete</Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Asset disposal">
+    <div class="erp-form">
+      <FieldGrid>
+        <FormField Label="Active asset" For="d-asset">
+          <select id="d-asset" class="erp-input" @bind="_disposeAssetId">
+            <option value="">Select active asset...</option>
+            @foreach (var a in _assets.Where(x => x.Status == AssetStatus.Active)) { <option value="@a.Id">@a.AssetTag — @a.Name (NBV @a.NetBookValue.ToString("N2"))</option> }
+          </select>
+        </FormField>
+        <FormField Label="Sale / salvage proceeds" For="d-proc"><input id="d-proc" type="number" step="0.01" class="erp-input mono" @bind="_proceeds" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="danger" IconName="trash" Loading="_saving" OnClick="DisposeAsync">Dispose asset</Button></div>
+    </div>
+  </Panel>
+</div>
+
+@code {
+  private List<AssetDto> _assets = [];
+  private List<MaintenanceWorkOrderDto>? _orders;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _assetId = string.Empty, _desc = string.Empty, _disposeAssetId = string.Empty;
+  private DateOnly _schedDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(7));
+  private decimal _estCost = 150m, _proceeds = 1000m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var a = await Sender.Send(new GetAssetsQuery()); if (a.IsSuccess) _assets = a.Value.ToList();
+    var m = await Sender.Send(new GetMaintenanceWorkOrdersQuery()); if (m.IsSuccess) _orders = m.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task ScheduleAsync()
+  {
+    if (!Guid.TryParse(_assetId, out var id)) { _error = "Select an asset."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new ScheduleMaintenanceCommand(id, _desc, _schedDate, _estCost));
+    if (res.IsSuccess) { Toasts.Success("Maintenance scheduled", res.Value.WorkOrderNumber); _desc = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task CompleteAsync(Guid id)
+  {
+    var res = await Sender.Send(new CompleteMaintenanceCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Maintenance completed"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private async Task DisposeAsync()
+  {
+    if (!Guid.TryParse(_disposeAssetId, out var id)) { _error = "Select an active asset."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new DisposeAssetCommand(id, _proceeds));
+    if (res.IsSuccess) { Toasts.Success("Asset disposed", $"Gain/Loss: {res.Value.GainOrLoss:N2}"); _disposeAssetId = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

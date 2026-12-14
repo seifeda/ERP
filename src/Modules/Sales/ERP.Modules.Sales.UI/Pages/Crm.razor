@@ -1,0 +1,103 @@
+@page "/sales/crm"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Sales CRM — Ledger ERP</PageTitle>
+<PageHeader Title="Sales CRM" Description="Manage customer contacts and track opportunities through your sales pipeline.">
+  <Actions><Button Variant="primary" IconName="plus" OnClick="() => _showCreate = !_showCreate">@(_showCreate ? "Cancel" : "Add opportunity")</Button></Actions>
+</PageHeader>
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Action failed">@_error</Banner> }
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--space-3);margin-bottom:var(--space-4)">
+  <Panel><div class="text-muted">Open pipeline</div><strong class="tabular-nums">@Money(_openTotal)</strong><div class="text-muted">Unweighted value</div></Panel>
+  <Panel><div class="text-muted">Weighted forecast</div><strong class="tabular-nums">@Money(_weightedTotal)</strong><div class="text-muted">Amount × probability</div></Panel>
+  <Panel><div class="text-muted">Open opportunities</div><strong class="tabular-nums">@_openCount</strong><div class="text-muted">Across all stages</div></Panel>
+</div>
+
+@if (_showCreate)
+{
+  <Panel Title="New opportunity">
+    <div class="erp-form"><FieldGrid>
+      <FormField Label="Opportunity" For="crm-name"><input id="crm-name" class="erp-input" @bind="_name" placeholder="Annual service renewal" /></FormField>
+      <FormField Label="Customer" For="crm-customer"><select id="crm-customer" class="erp-input" @bind="_customerId"><option value="">Unassigned</option>@foreach (var c in _customers) { <option value="@c.Id">@c.Name</option> }</select></FormField>
+      <FormField Label="Contact" For="crm-contact"><select id="crm-contact" class="erp-input" @bind="_contactId"><option value="">Unassigned</option>@foreach (var c in _contacts) { <option value="@c.Id">@c.FullName</option> }</select></FormField>
+      <FormField Label="Amount" For="crm-amount"><input id="crm-amount" class="erp-input" type="number" step="0.01" min="0.01" @bind="_amount" /></FormField>
+      <FormField Label="Probability (%)" For="crm-prob"><input id="crm-prob" class="erp-input" type="number" min="0" max="100" @bind="_probability" /></FormField>
+      <FormField Label="Expected close" For="crm-close"><input id="crm-close" class="erp-input" type="date" @bind="_closeDate" /></FormField>
+    </FieldGrid><div style="display:flex;gap:var(--space-2)"><Button Variant="primary" Loading="_busy" OnClick="CreateAsync">Save opportunity</Button></div></div>
+  </Panel>
+}
+
+<Panel Title="Opportunity pipeline" NoPadding="true">
+  <div style="padding:var(--space-3);max-width:420px"><FormField Label="Loss reason (required to mark an opportunity lost)" For="crm-loss"><input id="crm-loss" class="erp-input" @bind="_lossReason" maxlength="500" /></FormField></div>
+  <DataTable TItem="SalesOpportunityDto" Items="_opportunities" Loading="_loading" EmptyTitle="No opportunities yet" EmptyDescription="Add an opportunity to start forecasting your sales pipeline.">
+    <ChildContent>
+      <DataColumn TItem="SalesOpportunityDto" Title="Opportunity" SortBy="x => x.Name">@context.Name</DataColumn>
+      <DataColumn TItem="SalesOpportunityDto" Title="Stage"><StatusBadge Tone="@StageTone(context.Stage)" Label="@context.Stage.ToString()" /></DataColumn>
+      <DataColumn TItem="SalesOpportunityDto" Title="Amount" Numeric="true"><Amount Value="@context.Amount" Currency="USD" /></DataColumn>
+      <DataColumn TItem="SalesOpportunityDto" Title="Probability" Numeric="true">@context.ProbabilityPercent%</DataColumn>
+      <DataColumn TItem="SalesOpportunityDto" Title="Weighted" Numeric="true"><Amount Value="@context.WeightedAmount" Currency="USD" /></DataColumn>
+      <DataColumn TItem="SalesOpportunityDto" Title="Close date"><span class="tabular-nums">@context.ExpectedCloseDate.ToString("yyyy-MM-dd")</span></DataColumn>
+      <DataColumn TItem="SalesOpportunityDto" Title="Move stage">
+        @if (context.Stage is not (OpportunityStage.Won or OpportunityStage.Lost))
+        { <select class="erp-input" value="@context.Stage" @onchange="e => MoveAsync(context.Id, e)">@foreach (var stage in OpenStages) { <option value="@stage">@stage</option> }<option value="Won">Won</option><option value="Lost">Lost</option></select> }
+      </DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+<Panel Title="Customer contacts" NoPadding="true">
+  <DataTable TItem="SalesContactDto" Items="_contacts" EmptyTitle="No contacts yet" EmptyDescription="Customer contacts can be added through the CRM API.">
+    <ChildContent>
+      <DataColumn TItem="SalesContactDto" Title="Name" SortBy="x => x.FullName">@context.FullName</DataColumn>
+      <DataColumn TItem="SalesContactDto" Title="Title">@context.JobTitle</DataColumn>
+      <DataColumn TItem="SalesContactDto" Title="Email">@context.Email</DataColumn>
+      <DataColumn TItem="SalesContactDto" Title="Phone">@context.Phone</DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@code {
+  private static readonly OpportunityStage[] OpenStages = [OpportunityStage.Lead, OpportunityStage.Qualified, OpportunityStage.Proposal, OpportunityStage.Negotiation];
+  private List<SalesOpportunityDto> _opportunities = [];
+  private List<SalesContactDto> _contacts = [];
+  private List<CustomerDto> _customers = [];
+  private bool _loading = true, _busy, _showCreate;
+  private string? _error;
+  private string _lossReason = string.Empty;
+  private string _name = string.Empty;
+  private Guid? _customerId, _contactId;
+  private decimal _amount = 1000m;
+  private int _probability = 25;
+  private DateTime _closeDate = DateTime.Today.AddMonths(1);
+  private decimal _openTotal => _opportunities.Where(x => x.Stage is not (OpportunityStage.Won or OpportunityStage.Lost)).Sum(x => x.Amount);
+  private decimal _weightedTotal => _opportunities.Where(x => x.Stage is not (OpportunityStage.Won or OpportunityStage.Lost)).Sum(x => x.WeightedAmount);
+  private int _openCount => _opportunities.Count(x => x.Stage is not (OpportunityStage.Won or OpportunityStage.Lost));
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var opp = await Sender.Send(new GetSalesOpportunitiesQuery()); if (opp.IsSuccess) _opportunities = opp.Value.ToList();
+    var contacts = await Sender.Send(new GetSalesContactsQuery()); if (contacts.IsSuccess) _contacts = contacts.Value.ToList();
+    var customers = await Sender.Send(new GetCustomersQuery()); if (customers.IsSuccess) _customers = customers.Value.ToList();
+    _loading = false;
+  }
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var result = await Sender.Send(new CreateSalesOpportunityCommand(_name, _customerId, _contactId, _amount, _probability, DateOnly.FromDateTime(_closeDate)));
+    if (result.IsSuccess) { Toasts.Success("Opportunity created", result.Value.Name); _name = string.Empty; _showCreate = false; await LoadAsync(); }
+    else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task MoveAsync(Guid id, ChangeEventArgs e)
+  {
+    if (!Enum.TryParse<OpportunityStage>(e.Value?.ToString(), out var stage)) return;
+    var result = await Sender.Send(new MoveSalesOpportunityCommand(id, stage, stage == OpportunityStage.Lost ? _lossReason : null));
+    if (result.IsSuccess) await LoadAsync(); else _error = result.Error.Message;
+  }
+  private static string Money(decimal value) => value.ToString("N2");
+  private static string StageTone(OpportunityStage stage) => stage switch { OpportunityStage.Won => "success", OpportunityStage.Lost => "danger", OpportunityStage.Negotiation or OpportunityStage.Proposal => "info", _ => "neutral" };
+}

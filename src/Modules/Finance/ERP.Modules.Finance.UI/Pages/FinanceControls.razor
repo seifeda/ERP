@@ -1,0 +1,196 @@
+@page "/finance/controls"
+@rendermode InteractiveServer
+@using ERP.Modules.Finance.Application.Controls
+@using ERP.Modules.Finance.Domain.Controls
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Tax, Budgets & FX — Ledger ERP</PageTitle>
+
+<PageHeader Title="Tax engine, budgets & multi-currency FX"
+            Description="Configure VAT/GST tax codes, monitor annual budget vs. posted GL actuals, and maintain exchange rates." />
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Tax codes">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Code" For="tax-code">
+          <input id="tax-code" class="erp-input mono" @bind="_taxCode" placeholder="VAT15" />
+        </FormField>
+        <FormField Label="Name" For="tax-name">
+          <input id="tax-name" class="erp-input" @bind="_taxName" placeholder="Standard VAT 15%" />
+        </FormField>
+        <FormField Label="Rate (%)" For="tax-rate">
+          <input id="tax-rate" type="number" step="0.01" class="erp-input mono" @bind="_taxRate" />
+        </FormField>
+        <FormField Label="Scope" For="tax-scope">
+          <select id="tax-scope" class="erp-input" @bind="_taxScope">
+            <option value="@TaxScope.Both">Sales & Purchase</option>
+            <option value="@TaxScope.Sales">Sales only</option>
+            <option value="@TaxScope.Purchase">Purchase only</option>
+          </select>
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="CreateTaxAsync">Add tax code</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="TaxCodeDto" Items="_taxCodes" Loading="_loading" EmptyTitle="No tax codes configured" EmptyDescription="Add VAT, GST, or withholding tax codes.">
+      <ChildContent>
+        <DataColumn TItem="TaxCodeDto" Title="Code"><span class="mono">@context.Code</span></DataColumn>
+        <DataColumn TItem="TaxCodeDto" Title="Name">@context.Name</DataColumn>
+        <DataColumn TItem="TaxCodeDto" Title="Rate"><span class="mono">@context.RatePercent.ToString("N2")%</span></DataColumn>
+        <DataColumn TItem="TaxCodeDto" Title="Scope">@context.Scope</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="@($"Budget vs. actuals ({_fiscalYear})")">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Fiscal year" For="b-year">
+          <input id="b-year" type="number" class="erp-input mono" @bind="_fiscalYear" />
+        </FormField>
+        <FormField Label="GL account" For="b-acc">
+          <select id="b-acc" class="erp-input" @bind="_budgetAccountId">
+            <option value="">Select GL account...</option>
+            @foreach (var acc in _accounts)
+            {
+              <option value="@acc.Id">@acc.Code — @acc.Name (@acc.Type)</option>
+            }
+          </select>
+        </FormField>
+        <FormField Label="Annual budget" For="b-amt">
+          <input id="b-amt" type="number" step="0.01" class="erp-input mono" @bind="_budgetAmount" />
+        </FormField>
+        <FormField Label="Cost center" For="b-cc">
+          <input id="b-cc" class="erp-input mono" @bind="_costCenter" placeholder="GENERAL" />
+        </FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="SaveBudgetAsync">Save budget line</Button>
+        <Button Variant="secondary" OnClick="LoadAsync">Refresh actuals</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="BudgetVarianceDto" Items="_budgets" Loading="_loading" EmptyTitle="No budget lines for this year" EmptyDescription="Set account budgets to compare against posted GL actuals.">
+      <ChildContent>
+        <DataColumn TItem="BudgetVarianceDto" Title="Account"><span class="mono">@context.AccountCode</span> @context.AccountName</DataColumn>
+        <DataColumn TItem="BudgetVarianceDto" Title="Cost center"><span class="mono">@context.CostCenterCode</span></DataColumn>
+        <DataColumn TItem="BudgetVarianceDto" Title="Budget"><span class="mono">@context.BudgetAmount.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="BudgetVarianceDto" Title="Actual"><span class="mono">@context.ActualAmount.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="BudgetVarianceDto" Title="Variance"><span class="mono">@context.Variance.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="BudgetVarianceDto" Title="Utilization">
+          <StatusBadge Tone="@(context.UtilizationPct > 100m ? "danger" : context.UtilizationPct > 85m ? "warning" : "success")"
+                       Label="@($"{context.UtilizationPct:N1}%")" />
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Multi-currency exchange rates">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="From" For="fx-from">
+          <input id="fx-from" class="erp-input mono" maxlength="3" @bind="_fxFrom" />
+        </FormField>
+        <FormField Label="To" For="fx-to">
+          <input id="fx-to" class="erp-input mono" maxlength="3" @bind="_fxTo" />
+        </FormField>
+        <FormField Label="Effective date" For="fx-date">
+          <input id="fx-date" type="date" class="erp-input" @bind="_fxDate" />
+        </FormField>
+        <FormField Label="Rate" For="fx-rate">
+          <input id="fx-rate" type="number" step="0.0001" class="erp-input mono" @bind="_fxRate" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="SaveFxAsync">Record FX rate</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="ExchangeRateDto" Items="_fxRates" Loading="_loading" EmptyTitle="No FX rates recorded" EmptyDescription="Record exchange rates for multi-currency conversion.">
+      <ChildContent>
+        <DataColumn TItem="ExchangeRateDto" Title="Pair"><span class="mono">@context.FromCurrency / @context.ToCurrency</span></DataColumn>
+        <DataColumn TItem="ExchangeRateDto" Title="Effective date">@context.EffectiveDate.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="ExchangeRateDto" Title="Rate"><span class="mono">@context.Rate.ToString("N6")</span></DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<TaxCodeDto>? _taxCodes;
+  private List<BudgetVarianceDto>? _budgets;
+  private List<ExchangeRateDto>? _fxRates;
+  private List<AccountDto> _accounts = [];
+
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _taxCode = "VAT15", _taxName = "Standard VAT", _costCenter = "GENERAL";
+  private decimal _taxRate = 15m;
+  private TaxScope _taxScope = TaxScope.Both;
+
+  private int _fiscalYear = DateTime.UtcNow.Year;
+  private string _budgetAccountId = string.Empty;
+  private decimal _budgetAmount = 50000m;
+
+  private string _fxFrom = "USD", _fxTo = "ETB";
+  private DateOnly _fxDate = DateOnly.FromDateTime(DateTime.UtcNow);
+  private decimal _fxRate = 125.0m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var accRes = await Sender.Send(new GetChartOfAccountsQuery());
+    if (accRes.IsSuccess) _accounts = accRes.Value.ToList();
+
+    var taxRes = await Sender.Send(new GetTaxCodesQuery());
+    if (taxRes.IsSuccess) _taxCodes = taxRes.Value.ToList();
+
+    var bRes = await Sender.Send(new GetBudgetVarianceQuery(_fiscalYear));
+    if (bRes.IsSuccess) _budgets = bRes.Value.ToList();
+
+    var fxRes = await Sender.Send(new GetExchangeRatesQuery());
+    if (fxRes.IsSuccess) _fxRates = fxRes.Value.ToList();
+
+    _loading = false;
+  }
+
+  private async Task CreateTaxAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateTaxCodeCommand(_taxCode, _taxName, _taxRate, _taxScope));
+    if (res.IsSuccess) { Toasts.Success("Tax code added", res.Value.Code); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task SaveBudgetAsync()
+  {
+    if (!Guid.TryParse(_budgetAccountId, out var accId)) { _error = "Select a GL account."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new UpsertBudgetLineCommand(_fiscalYear, accId, _budgetAmount, _costCenter));
+    if (res.IsSuccess) { Toasts.Success("Budget saved", res.Value.AccountCode); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task SaveFxAsync()
+  {
+    _saving = true; _error = null;
+    var res = await Sender.Send(new RecordExchangeRateCommand(_fxFrom, _fxTo, _fxDate, _fxRate));
+    if (res.IsSuccess) { Toasts.Success("FX rate recorded", $"{res.Value.FromCurrency}/{res.Value.ToCurrency}"); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

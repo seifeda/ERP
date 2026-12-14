@@ -1,0 +1,128 @@
+@page "/projects/tracking"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Project Tasks & Billing — Ledger ERP</PageTitle>
+
+<PageHeader Title="WBS tasks, time tracking & billing"
+            Description="Assign work breakdown tasks, log billable resource hours, and generate Finance AR invoices." />
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Action failed">@_error</Banner> }
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="WBS tasks">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Project" For="t-proj">
+          <select id="t-proj" class="erp-input" @bind="_taskProjectId">
+            <option value="">Select project...</option>
+            @foreach (var p in _projects) { <option value="@p.Id">@p.Code — @p.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Task title" For="t-title"><input id="t-title" class="erp-input" @bind="_taskTitle" placeholder="Site electrical survey" /></FormField>
+        <FormField Label="Assignee" For="t-ass"><input id="t-ass" class="erp-input" @bind="_assignee" /></FormField>
+        <FormField Label="Planned hours" For="t-hrs"><input id="t-hrs" type="number" step="0.5" class="erp-input mono" @bind="_plannedHours" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="AddTaskAsync">Add WBS task</Button></div>
+    </div>
+
+    <DataTable TItem="ProjectTaskDto" Items="_tasks" Loading="_loading" EmptyTitle="No tasks yet" EmptyDescription="Add tasks to break down project work.">
+      <ChildContent>
+        <DataColumn TItem="ProjectTaskDto" Title="Project"><span class="mono">@context.ProjectCode</span></DataColumn>
+        <DataColumn TItem="ProjectTaskDto" Title="Task">@context.Title</DataColumn>
+        <DataColumn TItem="ProjectTaskDto" Title="Assignee">@context.AssigneeName</DataColumn>
+        <DataColumn TItem="ProjectTaskDto" Title="Planned hrs"><span class="mono">@context.PlannedHours.ToString("N1")</span></DataColumn>
+        <DataColumn TItem="ProjectTaskDto" Title="Status"><StatusBadge Tone="info" Label="@context.Status.ToString()" /></DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Time entries & T&M billing">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Project" For="te-proj">
+          <select id="te-proj" class="erp-input" @bind="_timeProjectId">
+            <option value="">Select project...</option>
+            @foreach (var p in _projects) { <option value="@p.Id">@p.Code — @p.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Resource" For="te-res"><input id="te-res" class="erp-input" @bind="_resource" placeholder="Consultant name" /></FormField>
+        <FormField Label="Hours" For="te-hrs"><input id="te-hrs" type="number" step="0.25" class="erp-input mono" @bind="_hours" /></FormField>
+        <FormField Label="Hourly rate" For="te-rate"><input id="te-rate" type="number" step="1" class="erp-input mono" @bind="_rate" /></FormField>
+        <FormField Label="Customer for AR billing" For="te-cust"><input id="te-cust" class="erp-input" @bind="_billCustomer" placeholder="Client Corp" /></FormField>
+      </FieldGrid>
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="LogTimeAsync">Log billable time</Button>
+        <Button Variant="secondary" IconName="check" Loading="_saving" OnClick="BillProjectAsync">Generate Finance AR invoice</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="ProjectTimeEntryDto" Items="_timeEntries" Loading="_loading" EmptyTitle="No time entries" EmptyDescription="Log resource hours and bill them to Finance AR.">
+      <ChildContent>
+        <DataColumn TItem="ProjectTimeEntryDto" Title="Project"><span class="mono">@context.ProjectCode</span></DataColumn>
+        <DataColumn TItem="ProjectTimeEntryDto" Title="Resource">@context.ResourceName</DataColumn>
+        <DataColumn TItem="ProjectTimeEntryDto" Title="Date">@context.WorkDate.ToString("yyyy-MM-dd")</DataColumn>
+        <DataColumn TItem="ProjectTimeEntryDto" Title="Hours"><span class="mono">@context.Hours.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="ProjectTimeEntryDto" Title="Amount"><span class="mono">@context.Amount.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="ProjectTimeEntryDto" Title="Billing">
+          <StatusBadge Tone="@(context.IsBilled ? "success" : "warning")" Label="@(context.IsBilled ? "Billed" : "Unbilled")" />
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<ProjectDto> _projects = [];
+  private List<ProjectTaskDto>? _tasks;
+  private List<ProjectTimeEntryDto>? _timeEntries;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _taskProjectId = string.Empty, _taskTitle = string.Empty, _assignee = string.Empty;
+  private decimal _plannedHours = 8m;
+  private string _timeProjectId = string.Empty, _resource = string.Empty, _billCustomer = "Client Corp";
+  private decimal _hours = 4m, _rate = 120m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var p = await Sender.Send(new GetProjectsQuery()); if (p.IsSuccess) _projects = p.Value.ToList();
+    var t = await Sender.Send(new GetProjectTasksQuery()); if (t.IsSuccess) _tasks = t.Value.ToList();
+    var e = await Sender.Send(new GetProjectTimeEntriesQuery()); if (e.IsSuccess) _timeEntries = e.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task AddTaskAsync()
+  {
+    if (!Guid.TryParse(_taskProjectId, out var pid)) { _error = "Select a project."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateProjectTaskCommand(pid, _taskTitle, _assignee, _plannedHours));
+    if (res.IsSuccess) { Toasts.Success("Task added"); _taskTitle = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task LogTimeAsync()
+  {
+    if (!Guid.TryParse(_timeProjectId, out var pid)) { _error = "Select a project."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new LogProjectTimeCommand(pid, null, _resource, DateOnly.FromDateTime(DateTime.UtcNow), _hours, _rate, true));
+    if (res.IsSuccess) { Toasts.Success("Time logged"); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task BillProjectAsync()
+  {
+    if (!Guid.TryParse(_timeProjectId, out var pid)) { _error = "Select a project to bill."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new BillProjectTimeCommand(pid, _billCustomer));
+    if (res.IsSuccess) { Toasts.Success("AR invoice generated", $"{res.Value.ProjectCode}: {res.Value.TotalBilledAmount:N2}"); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

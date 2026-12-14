@@ -11,6 +11,8 @@ namespace ERP.Modules.Projects.Application.Wbs;
 public interface IProjectsDbContext
 {
     DbSet<Project> Projects { get; }
+    DbSet<ProjectTask> ProjectTasks { get; }
+    DbSet<ProjectTimeEntry> ProjectTimeEntries { get; }
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

@@ -47,7 +47,8 @@
         <span style="font-size:var(--text-sm); color:var(--color-text-muted);">Enterprise Resource Planning</span>
       </div>
 
-      <div class="erp-topbar__right">
+      <div class="erp-topbar__right" style="display:flex; align-items:center; gap:var(--space-2);">
+        @TopbarActions
         <span class="erp-user-pill">
           <span>@UserDisplayName</span>
         </span>
@@ -68,6 +69,7 @@
   [Parameter] public IReadOnlyList<ModuleDescriptor> Modules { get; set; } = [];
   [Parameter] public string UserDisplayName { get; set; } = "User";
   [Parameter] public string TenantCode { get; set; } = "default";
+  [Parameter] public RenderFragment? TopbarActions { get; set; }
   [Parameter] public RenderFragment? ChildContent { get; set; }
 
   private void ToggleMobile() => _mobileNavOpen = !_mobileNavOpen;

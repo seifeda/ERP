@@ -16,6 +16,7 @@ public sealed class SupplyChainDbContext(
 
     public DbSet<Carrier> Carriers => Set<Carrier>();
     public DbSet<Shipment> Shipments => Set<Shipment>();
+    public DbSet<SupplierScorecard> SupplierScorecards => Set<SupplierScorecard>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,6 +42,18 @@ public sealed class SupplyChainDbContext(
             b.Property(x => x.CustomsDuty).HasPrecision(19, 4);
             b.Property(x => x.InsuranceCost).HasPrecision(19, 4);
             b.HasIndex(x => new { x.TenantId, x.TrackingNumber }).IsUnique();
+        });
+
+        modelBuilder.Entity<SupplierScorecard>(b =>
+        {
+            b.ToTable("supplier_scorecards");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.VendorCode).HasMaxLength(40).IsRequired();
+            b.Property(x => x.VendorName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.PeriodLabel).HasMaxLength(32).IsRequired();
+            b.Property(x => x.OnTimeDeliveryPct).HasPrecision(5, 2);
+            b.Property(x => x.QualityPassRatePct).HasPrecision(5, 2);
+            b.HasIndex(x => new { x.TenantId, x.VendorCode, x.PeriodLabel });
         });
     }
 }

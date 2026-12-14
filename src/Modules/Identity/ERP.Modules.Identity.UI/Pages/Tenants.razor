@@ -1,12 +1,13 @@
 @page "/identity/tenants"
 @rendermode InteractiveServer
 @inject ISender Sender
+@inject IEnumerable<ERP.SharedKernel.Modules.ModuleDescriptor> AllModules
 @inject ToastService Toasts
 
-<PageTitle>Tenants — Ledger ERP</PageTitle>
+<PageTitle>Tenants & Modules — Ledger ERP</PageTitle>
 
-<PageHeader Title="Tenants & companies"
-            Description="Multi-company organizations isolated via tenant_id and PostgreSQL Row-Level Security.">
+<PageHeader Title="Tenants, modules & governance"
+            Description="Provision organizations, choose which ERP modules each organization subscribes to, and enforce Maker-Checker dual control.">
   <Actions>
     <Button Variant="primary" IconName="@(_showCreate ? "x" : "plus")" OnClick="() => _showCreate = !_showCreate">
       @(_showCreate ? "Cancel" : "Provision tenant")
@@ -21,7 +22,7 @@
 
 @if (_showCreate)
 {
-  <Panel Title="New tenant">
+  <Panel Title="New organization">
     <div class="erp-form">
       <FieldGrid>
         <FormField Label="Code" For="t-code" Hint="Lowercase slug, e.g. acme-et">
@@ -34,9 +35,54 @@
           <input id="t-curr" class="erp-input mono" @bind="_currency" maxlength="3" />
         </FormField>
       </FieldGrid>
+
+      <label style="display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-md);">
+        <input type="checkbox" @bind="_makerChecker" />
+        <span>Enforce Maker-Checker dual control (prevent users from approving/posting their own records)</span>
+      </label>
+
       <div style="display:flex; gap:var(--space-2);">
         <Button Variant="primary" IconName="check" Loading="_saving" OnClick="CreateAsync">Provision</Button>
         <Button Variant="secondary" OnClick="() => _showCreate = false">Cancel</Button>
+      </div>
+    </div>
+  </Panel>
+}
+
+@if (_editingTenant is not null)
+{
+  <Panel Title="@($"Configure modules & controls for {_editingTenant.Name}")">
+    <div class="erp-form">
+      <label style="display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-md);">
+        <input type="checkbox" @bind="_editMakerChecker" />
+        <span>Enforce Maker-Checker dual control</span>
+      </label>
+
+      <label style="display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-md); font-weight:600;">
+        <input type="checkbox" @bind="_editAllModules" />
+        <span>Enable all ERP modules (*)</span>
+      </label>
+
+      @if (!_editAllModules)
+      {
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:var(--space-2);">
+          @foreach (var mod in AllModules.OrderBy(m => m.Order))
+          {
+            var isChecked = _selectedModules.Contains(mod.Name) || mod.Name == "Identity";
+            <label style="display:inline-flex; align-items:center; gap:var(--space-2); font-size:var(--text-sm);">
+              <input type="checkbox"
+                     checked="@isChecked"
+                     disabled="@(mod.Name == "Identity")"
+                     @onchange="e => ToggleModule(mod.Name, (bool)(e.Value ?? false))" />
+              <span>@mod.Name</span>
+            </label>
+          }
+        </div>
+      }
+
+      <div style="display:flex; gap:var(--space-2);">
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="SaveConfigAsync">Save configuration</Button>
+        <Button Variant="secondary" OnClick="() => _editingTenant = null">Cancel</Button>
       </div>
     </div>
   </Panel>
@@ -47,13 +93,19 @@
              Items="_tenants"
              Loading="_loading"
              EmptyTitle="No tenants registered"
-             EmptyDescription="Provision your first company tenant to start isolating data.">
+             EmptyDescription="Provision your first company tenant to configure module access and Maker-Checker.">
     <ChildContent>
       <DataColumn TItem="TenantDto" Title="Code" SortBy="x => x.Code"><span class="mono">@context.Code</span></DataColumn>
       <DataColumn TItem="TenantDto" Title="Name" SortBy="x => x.Name">@context.Name</DataColumn>
-      <DataColumn TItem="TenantDto" Title="Currency"><span class="mono">@context.BaseCurrency</span></DataColumn>
-      <DataColumn TItem="TenantDto" Title="Status">
-        <StatusBadge Tone="@(context.IsActive ? "success" : "neutral")" Label="@(context.IsActive ? "Active" : "Inactive")" />
+      <DataColumn TItem="TenantDto" Title="Maker-Checker">
+        <StatusBadge Tone="@(context.MakerCheckerEnabled ? "info" : "neutral")"
+                     Label="@(context.MakerCheckerEnabled ? "Enforced" : "Off")" />
+      </DataColumn>
+      <DataColumn TItem="TenantDto" Title="Modules">
+        @(context.EnabledModules.Contains("*") ? "All modules (*)" : string.Join(", ", context.EnabledModules))
+      </DataColumn>
+      <DataColumn TItem="TenantDto" Title="Action">
+        <Button Variant="secondary" Size="sm" OnClick="() => StartEdit(context)">Configure</Button>
       </DataColumn>
     </ChildContent>
   </DataTable>
@@ -61,13 +113,15 @@
 
 @code {
   private List<TenantDto>? _tenants;
-  private bool _loading = true;
-  private bool _showCreate;
-  private bool _saving;
+  private bool _loading = true, _showCreate, _saving;
   private string? _error;
-  private string _code = string.Empty;
-  private string _name = string.Empty;
-  private string _currency = "USD";
+  private string _code = string.Empty, _name = string.Empty, _currency = "USD";
+  private bool _makerChecker = true;
+
+  private TenantDto? _editingTenant;
+  private bool _editMakerChecker;
+  private bool _editAllModules;
+  private readonly HashSet<string> _selectedModules = new(StringComparer.OrdinalIgnoreCase);
 
   protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -81,21 +135,50 @@
 
   private async Task CreateAsync()
   {
-    _saving = true;
-    _error = null;
-    var res = await Sender.Send(new CreateTenantCommand(_code, _name, _currency));
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateTenantCommand(_code, _name, _currency, _makerChecker));
     if (res.IsSuccess)
     {
       Toasts.Success("Tenant provisioned", res.Value.Code);
-      _code = string.Empty;
-      _name = string.Empty;
-      _showCreate = false;
+      _code = string.Empty; _name = string.Empty; _showCreate = false;
       await LoadAsync();
     }
-    else
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private void StartEdit(TenantDto t)
+  {
+    _editingTenant = t;
+    _editMakerChecker = t.MakerCheckerEnabled;
+    _editAllModules = t.EnabledModules.Contains("*", StringComparer.OrdinalIgnoreCase);
+    _selectedModules.Clear();
+    foreach (var m in t.EnabledModules.Where(x => x != "*"))
     {
-      _error = res.Error.Message;
+      _selectedModules.Add(m);
     }
+    _selectedModules.Add("Identity");
+  }
+
+  private void ToggleModule(string name, bool selected)
+  {
+    if (selected) _selectedModules.Add(name);
+    else _selectedModules.Remove(name);
+  }
+
+  private async Task SaveConfigAsync()
+  {
+    if (_editingTenant is null) return;
+    _saving = true; _error = null;
+    IReadOnlyList<string> modules = _editAllModules ? ["*"] : _selectedModules.ToList();
+    var res = await Sender.Send(new UpdateTenantConfigCommand(_editingTenant.Id, _editMakerChecker, modules));
+    if (res.IsSuccess)
+    {
+      Toasts.Success("Organization settings updated", res.Value.Code);
+      _editingTenant = null;
+      await LoadAsync();
+    }
+    else _error = res.Error.Message;
     _saving = false;
   }
 }

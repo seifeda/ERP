@@ -3,6 +3,7 @@ using ERP.BuildingBlocks.Modules;
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Application.Accounts;
 using ERP.Modules.Finance.Application.Banking;
+using ERP.Modules.Finance.Application.Controls;
 using ERP.Modules.Finance.Application.Invoices;
 using ERP.Modules.Finance.Application.Journals;
 using ERP.Modules.Finance.Application.Periods;
@@ -10,6 +11,7 @@ using ERP.Modules.Finance.Application.Reports;
 using ERP.Modules.Finance.Contracts;
 using ERP.Modules.Finance.Infrastructure.Endpoints;
 using ERP.Modules.Finance.Infrastructure.Persistence;
+using ERP.Modules.Finance.Infrastructure.Services;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Modules;
 using ERP.SharedKernel.Results;
@@ -36,6 +38,7 @@ public sealed class FinanceModule : IModule
             new("Bank reconciliation", "/finance/reconciliation", FinancePermissions.PaymentsWrite),
             new("Trial balance", "/finance/trial-balance", FinancePermissions.ReportsRead),
             new("Financial statements", "/finance/statements", FinancePermissions.ReportsRead),
+            new("Tax, budgets & FX", "/finance/controls", FinancePermissions.ReportsRead),
             new("Fiscal periods", "/finance/periods", FinancePermissions.PeriodsRead)
         ]);
 
@@ -53,6 +56,8 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IRequestHandler<OpenFiscalPeriodCommand, Result<FiscalPeriodDto>>, OpenFiscalPeriodHandler>();
         services.AddScoped<IRequestHandler<CloseFiscalPeriodCommand, Result>, CloseFiscalPeriodHandler>();
         services.AddScoped<IRequestHandler<GetFiscalPeriodsQuery, Result<IReadOnlyList<FiscalPeriodDto>>>, GetFiscalPeriodsHandler>();
+        services.AddScoped<IRequestHandler<GetPeriodCloseChecklistQuery, Result<IReadOnlyList<PeriodCloseChecklistItemDto>>>, GetPeriodCloseChecklistHandler>();
+        services.AddScoped<IRequestHandler<CompletePeriodCloseChecklistItemCommand, Result>, CompletePeriodCloseChecklistItemHandler>();
 
         services.AddScoped<IRequestHandler<CreateJournalEntryCommand, Result<JournalEntryDto>>, CreateJournalEntryHandler>();
         services.AddScoped<IRequestHandler<PostJournalEntryCommand, Result>, PostJournalEntryHandler>();
@@ -68,8 +73,20 @@ public sealed class FinanceModule : IModule
         services.AddScoped<IRequestHandler<GetInvoicesQuery, Result<IReadOnlyList<InvoiceDto>>>, GetInvoicesHandler>();
 
         services.AddScoped<IRequestHandler<AddBankStatementLineCommand, Result<BankStatementLineDto>>, AddBankStatementLineHandler>();
+        services.AddScoped<IRequestHandler<ImportBankStatementCommand, Result<BankStatementImportResultDto>>, ImportBankStatementHandler>();
         services.AddScoped<IRequestHandler<ReconcilePaymentCommand, Result>, ReconcilePaymentHandler>();
         services.AddScoped<IRequestHandler<GetBankReconciliationBoardQuery, Result<BankReconciliationBoardDto>>, GetBankReconciliationBoardHandler>();
+
+        services.AddScoped<IRequestHandler<CreateTaxCodeCommand, Result<TaxCodeDto>>, CreateTaxCodeHandler>();
+        services.AddScoped<IRequestHandler<GetTaxCodesQuery, Result<IReadOnlyList<TaxCodeDto>>>, GetTaxCodesHandler>();
+        services.AddScoped<IRequestHandler<CalculateTaxQuery, Result<TaxCalculationDto>>, CalculateTaxHandler>();
+        services.AddScoped<IRequestHandler<UpsertBudgetLineCommand, Result<BudgetVarianceDto>>, UpsertBudgetLineHandler>();
+        services.AddScoped<IRequestHandler<GetBudgetVarianceQuery, Result<IReadOnlyList<BudgetVarianceDto>>>, GetBudgetVarianceHandler>();
+        services.AddScoped<IRequestHandler<RecordExchangeRateCommand, Result<ExchangeRateDto>>, RecordExchangeRateHandler>();
+        services.AddScoped<IRequestHandler<GetExchangeRatesQuery, Result<IReadOnlyList<ExchangeRateDto>>>, GetExchangeRatesHandler>();
+        services.AddScoped<IRequestHandler<ConvertCurrencyQuery, Result<CurrencyConversionDto>>, ConvertCurrencyHandler>();
+
+        services.AddScoped<IFinancePostingContract, FinancePostingContractService>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints) =>

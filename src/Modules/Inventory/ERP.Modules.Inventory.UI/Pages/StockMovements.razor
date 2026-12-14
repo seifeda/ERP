@@ -25,6 +25,7 @@
       <DataColumn TItem="StockMovementDto" Title="From"><span class="mono">@(context.FromWarehouse ?? "—")</span></DataColumn>
       <DataColumn TItem="StockMovementDto" Title="To"><span class="mono">@(context.ToWarehouse ?? "—")</span></DataColumn>
       <DataColumn TItem="StockMovementDto" Title="Quantity" Numeric="true"><Amount Value="@context.Quantity" /></DataColumn>
+      <DataColumn TItem="StockMovementDto" Title="Lot / expiry"><span class="mono">@(context.LotNumber ?? "—")</span> · @(context.ExpirationDate?.ToString("yyyy-MM-dd") ?? "—")</DataColumn>
       <DataColumn TItem="StockMovementDto" Title="Reference">@context.Reference</DataColumn>
     </ChildContent>
   </DataTable>

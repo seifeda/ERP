@@ -1,0 +1,92 @@
+@page "/hr/organization"
+@attribute [Authorize(Policy = "perm:hr.organization.read")]
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Organization structure — Ledger ERP</PageTitle>
+<PageHeader Title="Organization structure" Description="Maintain effective-dated organization units, grades, and positions from the shared tenant master.">
+  <Actions><Button Variant="primary" IconName="plus" OnClick="() => _showForms = !_showForms">@(_showForms ? "Close forms" : "Add master data")</Button></Actions>
+</PageHeader>
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger">@_error</Banner> }
+@if (_showForms)
+{
+  <Panel Title="Create organization">
+    <div class="erp-form"><FieldGrid>
+      <FormField Label="Code" For="org-code"><input id="org-code" class="erp-input mono" @bind="_orgCode" /></FormField>
+      <FormField Label="Name" For="org-name"><input id="org-name" class="erp-input" @bind="_orgName" /></FormField>
+      <FormField Label="Currency" For="org-currency"><input id="org-currency" class="erp-input mono" maxlength="3" @bind="_currency" /></FormField>
+    </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="CreateOrganizationAsync">Create organization</Button></div>
+  </Panel>
+  @if (_data?.Organizations.Count > 0)
+  {
+    <Panel Title="Add organization unit">
+      <div class="erp-form"><FieldGrid>
+        <FormField Label="Organization" For="unit-org"><select id="unit-org" class="erp-input" @bind="_selectedOrg"><option value="">Choose organization</option>@foreach (var org in _data.Organizations) { <option value="@org.Id">@org.Code — @org.Name</option> }</select></FormField>
+        <FormField Label="Parent unit" For="unit-parent"><select id="unit-parent" class="erp-input" @bind="_parent"><option value="">Top level</option>@foreach (var unit in _data.Units.Where(x => x.OrganizationId.ToString() == _selectedOrg)) { <option value="@unit.Id">@unit.Code — @unit.Name</option> }</select></FormField>
+        <FormField Label="Code" For="unit-code"><input id="unit-code" class="erp-input mono" @bind="_unitCode" /></FormField>
+        <FormField Label="Name" For="unit-name"><input id="unit-name" class="erp-input" @bind="_unitName" /></FormField>
+        <FormField Label="Type" For="unit-type"><select id="unit-type" class="erp-input" @bind="_unitType"><option value="Department">Department</option><option value="Division">Division</option><option value="Section">Section</option><option value="Team">Team</option></select></FormField>
+        <FormField Label="Effective from" For="unit-from"><input id="unit-from" type="date" class="erp-input" @bind="_effectiveFrom" /></FormField>
+      </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="CreateUnitAsync">Create unit</Button></div>
+    </Panel>
+    <Panel Title="Add job grade">
+      <div class="erp-form"><FieldGrid>
+        <FormField Label="Code" For="grade-code"><input id="grade-code" class="erp-input mono" @bind="_gradeCode" /></FormField>
+        <FormField Label="Name" For="grade-name"><input id="grade-name" class="erp-input" @bind="_gradeName" /></FormField>
+        <FormField Label="Minimum salary" For="grade-min"><input id="grade-min" type="number" min="0" step="0.01" class="erp-input tabular-nums" @bind="_gradeMin" /></FormField>
+        <FormField Label="Maximum salary" For="grade-max"><input id="grade-max" type="number" min="0" step="0.01" class="erp-input tabular-nums" @bind="_gradeMax" /></FormField>
+      </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="CreateGradeAsync">Create job grade</Button></div>
+    </Panel>
+    @if (_data.Units.Count > 0)
+    {
+      <Panel Title="Add approved position">
+        <div class="erp-form"><FieldGrid>
+          <FormField Label="Organization" For="position-org"><select id="position-org" class="erp-input" @bind="_positionOrg"><option value="">Choose organization</option>@foreach (var org in _data.Organizations) { <option value="@org.Id">@org.Code — @org.Name</option> }</select></FormField>
+          <FormField Label="Organization unit" For="position-unit"><select id="position-unit" class="erp-input" @bind="_positionUnit"><option value="">Choose unit</option>@foreach (var unit in _data.Units.Where(x => x.OrganizationId.ToString() == _positionOrg)) { <option value="@unit.Id">@unit.Code — @unit.Name</option> }</select></FormField>
+          <FormField Label="Job grade" For="position-grade"><select id="position-grade" class="erp-input" @bind="_positionGrade"><option value="">No grade assigned</option>@foreach (var grade in _data.Grades) { <option value="@grade.Id">@grade.Code — @grade.Name</option> }</select></FormField>
+          <FormField Label="Code" For="position-code"><input id="position-code" class="erp-input mono" @bind="_positionCode" /></FormField>
+          <FormField Label="Title" For="position-title"><input id="position-title" class="erp-input" @bind="_positionTitle" /></FormField>
+          <FormField Label="Approved headcount" For="position-count"><input id="position-count" type="number" min="1" class="erp-input tabular-nums" @bind="_headcount" /></FormField>
+          <FormField Label="Requirements" For="position-req"><textarea id="position-req" class="erp-input" @bind="_requirements"></textarea></FormField>
+          <FormField Label="Responsibilities" For="position-resp"><textarea id="position-resp" class="erp-input" @bind="_responsibilities"></textarea></FormField>
+        </FieldGrid><Button Variant="primary" Loading="_busy" OnClick="CreatePositionAsync">Create position</Button></div>
+      </Panel>
+    }
+  }
+}
+
+<Panel Title="Organizations">
+  <DataTable TItem="OrganizationDto" Items="_data?.Organizations" Loading="_loading" EmptyTitle="No organizations configured" EmptyDescription="Create an organization to establish the shared hierarchy used by ERP workflows.">
+    <ChildContent><DataColumn TItem="OrganizationDto" Title="Code"><span class="mono">@context.Code</span></DataColumn><DataColumn TItem="OrganizationDto" Title="Organization">@context.Name</DataColumn><DataColumn TItem="OrganizationDto" Title="Currency">@context.CurrencyCode</DataColumn><DataColumn TItem="OrganizationDto" Title="Status"><StatusBadge Tone="success" Label="@(context.IsActive ? "Active" : "Inactive")" /></DataColumn></ChildContent>
+  </DataTable>
+</Panel>
+<Panel Title="Organization chart" NoPadding="true">
+  @if (_data is null || _data.Units.Count == 0) { <EmptyState Title="No organization units" Description="Add top level departments, divisions, sections, or teams to build the chart." /> }
+  else { <ul class="org-chart">@foreach (var root in _data.Units.Where(x => x.ParentUnitId is null)) { @UnitTree(root, 0) }</ul> }
+</Panel>
+<Panel Title="Job grades and salary scales" NoPadding="true"><DataTable TItem="JobGradeDto" Items="_data?.Grades" EmptyTitle="No job grades" EmptyDescription="Job grades and ranges can be created through the HR organization API."><ChildContent><DataColumn TItem="JobGradeDto" Title="Code"><span class="mono">@context.Code</span></DataColumn><DataColumn TItem="JobGradeDto" Title="Grade">@context.Name</DataColumn><DataColumn TItem="JobGradeDto" Title="Salary range" Numeric="true">@context.MinimumSalary.ToString("N2") – @context.MaximumSalary.ToString("N2") @context.CurrencyCode</DataColumn></ChildContent></DataTable></Panel>
+<Panel Title="Approved positions" NoPadding="true"><DataTable TItem="PositionDto" Items="_data?.Positions" EmptyTitle="No approved positions" EmptyDescription="Create positions through the HR organization API and allocate each to an organization unit."><ChildContent><DataColumn TItem="PositionDto" Title="Code"><span class="mono">@context.Code</span></DataColumn><DataColumn TItem="PositionDto" Title="Title">@context.Title</DataColumn><DataColumn TItem="PositionDto" Title="Approved / occupied" Numeric="true">@context.ApprovedHeadcount / @context.OccupiedHeadcount</DataColumn><DataColumn TItem="PositionDto" Title="Effective from">@context.EffectiveFrom.ToString("yyyy-MM-dd")</DataColumn></ChildContent></DataTable></Panel>
+<Panel Title="Recent structure history" NoPadding="true"><DataTable TItem="OrganizationStructureChangeDto" Items="_data?.Changes" EmptyTitle="No structure changes" EmptyDescription="Restructure units through the HR organization API to retain effective-date history."><ChildContent><DataColumn TItem="OrganizationStructureChangeDto" Title="Effective date">@context.EffectiveDate.ToString("yyyy-MM-dd")</DataColumn><DataColumn TItem="OrganizationStructureChangeDto" Title="Change">@context.PreviousName → @context.NewName</DataColumn><DataColumn TItem="OrganizationStructureChangeDto" Title="Reason">@context.Reason</DataColumn></ChildContent></DataTable></Panel>
+
+@code {
+  private OrganizationStructureDto? _data; private bool _loading = true, _showForms, _busy; private string? _error;
+  private string _orgCode = "", _orgName = "", _currency = "ETB", _unitCode = "", _unitName = "", _selectedOrg = "", _parent = "", _unitType = "Department";
+  private string _gradeCode = "", _gradeName = "", _positionOrg = "", _positionUnit = "", _positionGrade = "", _positionCode = "", _positionTitle = "", _requirements = "", _responsibilities = "";
+  private decimal _gradeMin, _gradeMax; private int _headcount = 1;
+  private DateTime _effectiveFrom = DateTime.Today;
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync() { _loading = true; var r = await Sender.Send(new GetOrganizationStructureQuery()); if (r.IsSuccess) _data = r.Value; else _error = r.Error.Message; _loading = false; }
+  private async Task CreateOrganizationAsync() { _busy = true; _error = null; var r = await Sender.Send(new CreateOrganizationCommand(_orgCode, _orgName, _currency)); if (r.IsSuccess) { Toasts.Success("Organization created", r.Value.Code); _orgCode = _orgName = ""; await LoadAsync(); } else _error = r.Error.Message; _busy = false; }
+  private async Task CreateUnitAsync() { _busy = true; _error = null; if (!Guid.TryParse(_selectedOrg, out var orgId)) { _error = "Choose an organization."; _busy = false; return; } Guid? parent = Guid.TryParse(_parent, out var parentId) ? parentId : null; var type = Enum.Parse<OrganizationUnitType>(_unitType); var r = await Sender.Send(new CreateOrganizationUnitCommand(orgId, parent, _unitCode, _unitName, type, DateOnly.FromDateTime(_effectiveFrom))); if (r.IsSuccess) { Toasts.Success("Organization unit created", r.Value.Code); _unitCode = _unitName = ""; await LoadAsync(); } else _error = r.Error.Message; _busy = false; }
+  private async Task CreateGradeAsync() { _busy = true; _error = null; var r = await Sender.Send(new CreateJobGradeCommand(_gradeCode, _gradeName, _gradeMin, _gradeMax, _currency)); if (r.IsSuccess) { Toasts.Success("Job grade created", r.Value.Code); _gradeCode = _gradeName = ""; _gradeMin = _gradeMax = 0; await LoadAsync(); } else _error = r.Error.Message; _busy = false; }
+  private async Task CreatePositionAsync() { _busy = true; _error = null; if (!Guid.TryParse(_positionOrg, out var orgId) || !Guid.TryParse(_positionUnit, out var unitId)) { _error = "Choose an organization and unit."; _busy = false; return; } Guid? gradeId = Guid.TryParse(_positionGrade, out var parsedGrade) ? parsedGrade : null; var r = await Sender.Send(new CreatePositionCommand(orgId, unitId, gradeId, null, _positionCode, _positionTitle, _requirements, _responsibilities, _headcount, DateOnly.FromDateTime(_effectiveFrom))); if (r.IsSuccess) { Toasts.Success("Position created", r.Value.Code); _positionCode = _positionTitle = _requirements = _responsibilities = ""; _headcount = 1; await LoadAsync(); } else _error = r.Error.Message; _busy = false; }
+  private RenderFragment UnitTree(OrganizationUnitDto unit, int depth) => @<li><div class="org-node"><span class="mono">@unit.Code</span><strong>@unit.Name</strong><span class="org-type">@unit.Type</span><span class="org-date">From @unit.EffectiveFrom.ToString("yyyy-MM-dd")</span></div>@{ var children = _data!.Units.Where(x => x.ParentUnitId == unit.Id).ToList(); }@if (children.Count > 0) { <ul>@foreach (var child in children) { @UnitTree(child, depth + 1) }</ul> }</li>;
+}
+
+<style>
+  .org-chart, .org-chart ul { list-style:none; padding-left:1.25rem; margin:.5rem 0; border-left:1px solid var(--color-border); }
+  .org-chart > li { padding-left:.25rem; }
+  .org-node { display:flex; align-items:center; gap:.75rem; padding:.55rem .25rem; border-bottom:1px solid var(--color-border); }
+  .org-type, .org-date { color:var(--color-text-muted); font-size:var(--text-sm); }
+</style>

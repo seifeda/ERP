@@ -1,3 +1,4 @@
+using ERP.Modules.Finance.Contracts;
 using ERP.Modules.Inventory.Contracts;
 using ERP.Modules.Sales.Application.Abstractions;
 using ERP.Modules.Sales.Contracts.Events;
@@ -119,6 +120,7 @@ public sealed class ConfirmSalesOrderHandler(
             var reserveRes = await inventory.ReserveStockAsync(line.StockItemId, order.WarehouseId, line.Quantity, order.OrderNumber, ct);
             if (reserveRes.IsFailure)
             {
+                await inventory.ReleaseReservationsAsync(order.OrderNumber, order.WarehouseId, ct);
                 return reserveRes;
             }
         }
@@ -126,7 +128,15 @@ public sealed class ConfirmSalesOrderHandler(
         var confirmRes = order.Confirm(clock.UtcNow);
         if (confirmRes.IsFailure)
         {
+            await inventory.ReleaseReservationsAsync(order.OrderNumber, order.WarehouseId, ct);
             return confirmRes;
+        }
+
+        var pickWaveRes = await inventory.CreateReservationPickWaveAsync(order.OrderNumber, order.WarehouseId, ct);
+        if (pickWaveRes.IsFailure)
+        {
+            await inventory.ReleaseReservationsAsync(order.OrderNumber, order.WarehouseId, ct);
+            return pickWaveRes;
         }
 
         db.StageIntegrationEvent(new SalesOrderConfirmed(
@@ -141,16 +151,21 @@ public sealed record ShipSalesOrderCommand(Guid OrderId) : ICommand;
 
 public sealed class ShipSalesOrderHandler(
     ISalesDbContext db,
+    IInventoryStockContract inventory,
+    IFinancePostingContract financePosting,
     ITenantContext tenantContext,
     IDateTimeProvider clock) : IRequestHandler<ShipSalesOrderCommand, Result>
 {
     public async Task<Result> Handle(ShipSalesOrderCommand request, CancellationToken ct)
     {
-        var order = await db.SalesOrders.FirstOrDefaultAsync(o => o.Id == request.OrderId, ct);
+        var order = await db.SalesOrders.Include(o => o.Lines).FirstOrDefaultAsync(o => o.Id == request.OrderId, ct);
         if (order is null)
         {
             return Error.NotFound("sales.order.not_found", "Sales order was not found.");
         }
+
+        if (!await inventory.IsReservationPickWavePostedAsync(order.OrderNumber, order.WarehouseId, ct))
+            return Error.Conflict("sales.order.picking_incomplete", "Complete and post this order's inventory pick wave before shipping.");
 
         var shipRes = order.Ship(clock.UtcNow);
         if (shipRes.IsFailure)
@@ -160,6 +175,24 @@ public sealed class ShipSalesOrderHandler(
 
         db.StageIntegrationEvent(new OrderShipped(tenantContext.TenantId, order.Id, order.OrderNumber, clock.UtcNow));
         await db.SaveChangesAsync(ct);
+
+        if (order.TotalAmount > 0m)
+        {
+            var customerName = await db.Customers.AsNoTracking()
+                .Where(c => c.Id == order.CustomerId)
+                .Select(c => c.Name)
+                .FirstOrDefaultAsync(ct) ?? "Customer";
+
+            await financePosting.CreateReceivableInvoiceAsync(
+                customerName,
+                clock.TodayUtc,
+                clock.TodayUtc.AddDays(30),
+                order.TotalAmount,
+                order.Currency,
+                $"Auto-generated AR invoice on shipment of Sales Order {order.OrderNumber}",
+                ct);
+        }
+
         return Result.Success();
     }
 }

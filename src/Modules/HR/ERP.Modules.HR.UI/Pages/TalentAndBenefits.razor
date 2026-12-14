@@ -1,0 +1,165 @@
+@page "/hr/talent"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Talent & Benefits — Ledger ERP</PageTitle>
+
+<PageHeader Title="Performance, learning & benefits"
+            Description="Record employee performance appraisals, manage L&D training enrollments, and administer benefit plans." />
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Action failed">@_error</Banner> }
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Performance reviews">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Employee" For="pr-emp">
+          <select id="pr-emp" class="erp-input" @bind="_empId">
+            <option value="">Select employee...</option>
+            @foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }
+          </select>
+        </FormField>
+        <FormField Label="Period" For="pr-per"><input id="pr-per" class="erp-input mono" @bind="_period" placeholder="2026-H2" /></FormField>
+        <FormField Label="Reviewer" For="pr-rev"><input id="pr-rev" class="erp-input" @bind="_reviewer" /></FormField>
+        <FormField Label="Rating (1-5)" For="pr-rat"><input id="pr-rat" type="number" step="0.1" class="erp-input mono" @bind="_rating" /></FormField>
+        <FormField Label="Goals summary" For="pr-goal"><input id="pr-goal" class="erp-input" @bind="_goals" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="AddReviewAsync">Record review</Button></div>
+    </div>
+
+    <DataTable TItem="PerformanceReviewDto" Items="_reviews" Loading="_loading" EmptyTitle="No performance reviews" EmptyDescription="Record periodic appraisals and ratings.">
+      <ChildContent>
+        <DataColumn TItem="PerformanceReviewDto" Title="Employee">@context.EmployeeName</DataColumn>
+        <DataColumn TItem="PerformanceReviewDto" Title="Period"><span class="mono">@context.ReviewPeriod</span></DataColumn>
+        <DataColumn TItem="PerformanceReviewDto" Title="Reviewer">@context.ReviewerName</DataColumn>
+        <DataColumn TItem="PerformanceReviewDto" Title="Rating"><span class="mono">@context.Rating.ToString("N2") / 5</span></DataColumn>
+        <DataColumn TItem="PerformanceReviewDto" Title="Goals">@context.GoalsSummary</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Learning & development (training)">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Employee" For="tr-emp">
+          <select id="tr-emp" class="erp-input" @bind="_trEmpId">
+            <option value="">Select employee...</option>
+            @foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }
+          </select>
+        </FormField>
+        <FormField Label="Course" For="tr-course"><input id="tr-course" class="erp-input" @bind="_course" placeholder="ISO 9001 Lead Auditor" /></FormField>
+        <FormField Label="Provider" For="tr-prov"><input id="tr-prov" class="erp-input" @bind="_provider" placeholder="Internal Academy" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="EnrollTrainingAsync">Enroll employee</Button></div>
+    </div>
+
+    <DataTable TItem="TrainingEnrollmentDto" Items="_trainings" Loading="_loading" EmptyTitle="No training enrollments" EmptyDescription="Enroll employees in courses and track completion.">
+      <ChildContent>
+        <DataColumn TItem="TrainingEnrollmentDto" Title="Employee">@context.EmployeeName</DataColumn>
+        <DataColumn TItem="TrainingEnrollmentDto" Title="Course">@context.CourseName</DataColumn>
+        <DataColumn TItem="TrainingEnrollmentDto" Title="Provider">@context.Provider</DataColumn>
+        <DataColumn TItem="TrainingEnrollmentDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == TrainingStatus.Completed ? "success" : "info")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="TrainingEnrollmentDto" Title="Action">
+          @if (context.Status == TrainingStatus.Enrolled)
+          {
+            <Button Variant="secondary" Size="sm" OnClick="() => CompleteTrainingAsync(context.Id)">Complete</Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Benefits administration">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Employee" For="ben-emp">
+          <select id="ben-emp" class="erp-input" @bind="_benEmpId">
+            <option value="">Select employee...</option>
+            @foreach (var e in _employees) { <option value="@e.Id">@e.EmpCode — @e.FullName</option> }
+          </select>
+        </FormField>
+        <FormField Label="Benefit plan" For="ben-plan"><input id="ben-plan" class="erp-input" @bind="_planName" placeholder="Health Insurance Gold" /></FormField>
+        <FormField Label="Employer share" For="ben-er"><input id="ben-er" type="number" step="0.01" class="erp-input mono" @bind="_erContrib" /></FormField>
+        <FormField Label="Employee share" For="ben-ee"><input id="ben-ee" type="number" step="0.01" class="erp-input mono" @bind="_eeContrib" /></FormField>
+      </FieldGrid>
+      <div><Button Variant="primary" IconName="plus" Loading="_saving" OnClick="EnrollBenefitAsync">Enroll benefit</Button></div>
+    </div>
+
+    <DataTable TItem="BenefitEnrollmentDto" Items="_benefits" Loading="_loading" EmptyTitle="No benefit enrollments" EmptyDescription="Enroll employees in health, pension, or allowance plans.">
+      <ChildContent>
+        <DataColumn TItem="BenefitEnrollmentDto" Title="Employee">@context.EmployeeName</DataColumn>
+        <DataColumn TItem="BenefitEnrollmentDto" Title="Plan">@context.PlanName</DataColumn>
+        <DataColumn TItem="BenefitEnrollmentDto" Title="Employer"><span class="mono">@context.EmployerContribution.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="BenefitEnrollmentDto" Title="Employee"><span class="mono">@context.EmployeeContribution.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="BenefitEnrollmentDto" Title="Effective">@context.EffectiveDate.ToString("yyyy-MM-dd")</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<EmployeeDto> _employees = [];
+  private List<PerformanceReviewDto>? _reviews;
+  private List<TrainingEnrollmentDto>? _trainings;
+  private List<BenefitEnrollmentDto>? _benefits;
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _empId = string.Empty, _period = "2026-H2", _reviewer = "Manager", _goals = string.Empty;
+  private decimal _rating = 4.2m;
+  private string _trEmpId = string.Empty, _course = string.Empty, _provider = "Internal";
+  private string _benEmpId = string.Empty, _planName = string.Empty;
+  private decimal _erContrib = 250m, _eeContrib = 50m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var e = await Sender.Send(new GetEmployeesQuery()); if (e.IsSuccess) _employees = e.Value.ToList();
+    var r = await Sender.Send(new GetPerformanceReviewsQuery()); if (r.IsSuccess) _reviews = r.Value.ToList();
+    var t = await Sender.Send(new GetTrainingEnrollmentsQuery()); if (t.IsSuccess) _trainings = t.Value.ToList();
+    var b = await Sender.Send(new GetBenefitEnrollmentsQuery()); if (b.IsSuccess) _benefits = b.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task AddReviewAsync()
+  {
+    if (!Guid.TryParse(_empId, out var id)) { _error = "Select an employee."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new RecordPerformanceReviewCommand(id, _period, _reviewer, _rating, _goals));
+    if (res.IsSuccess) { Toasts.Success("Review recorded"); _goals = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task EnrollTrainingAsync()
+  {
+    if (!Guid.TryParse(_trEmpId, out var id)) { _error = "Select an employee."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new EnrollTrainingCommand(id, _course, _provider));
+    if (res.IsSuccess) { Toasts.Success("Enrolled in course"); _course = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task CompleteTrainingAsync(Guid id)
+  {
+    var res = await Sender.Send(new CompleteTrainingCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Training completed"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private async Task EnrollBenefitAsync()
+  {
+    if (!Guid.TryParse(_benEmpId, out var id)) { _error = "Select an employee."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new EnrollBenefitCommand(id, _planName, _erContrib, _eeContrib, DateOnly.FromDateTime(DateTime.UtcNow)));
+    if (res.IsSuccess) { Toasts.Success("Benefit enrolled"); _planName = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

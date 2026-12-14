@@ -28,6 +28,7 @@ public sealed class ComplianceDbContext(
     protected override string Schema => "compliance";
     public DbSet<RiskItem> Risks => Set<RiskItem>();
     public DbSet<SodRule> SodRules => Set<SodRule>();
+    public DbSet<AuditLogEntry> AuditLogs => Set<AuditLogEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -48,6 +49,16 @@ public sealed class ComplianceDbContext(
             b.Property(x => x.RoleB).HasMaxLength(100).IsRequired();
             b.Property(x => x.ConflictDescription).HasMaxLength(300).IsRequired();
         });
+        modelBuilder.Entity<AuditLogEntry>(b =>
+        {
+            b.ToTable("audit_logs"); b.HasKey(x => x.Id);
+            b.Property(x => x.Module).HasMaxLength(64).IsRequired();
+            b.Property(x => x.Action).HasMaxLength(120).IsRequired();
+            b.Property(x => x.ActorId).HasMaxLength(128).IsRequired();
+            b.Property(x => x.EntityReference).HasMaxLength(160);
+            b.Property(x => x.Details).HasMaxLength(1000);
+            b.HasIndex(x => new { x.TenantId, x.OccurredAt });
+        });
     }
 }
 
@@ -59,7 +70,11 @@ public sealed class ComplianceModule : IModule
         BasePath: "/compliance",
         Icon: "lock",
         Order: 89,
-        Navigation: [new("Risk & SoD governance", "/compliance/risks", CompliancePermissions.RisksRead)]);
+        Navigation:
+        [
+            new("Risk & SoD governance", "/compliance/risks", CompliancePermissions.RisksRead),
+            new("Immutable audit trail", "/compliance/audit", CompliancePermissions.RisksRead)
+        ]);
 
     public void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
@@ -70,6 +85,9 @@ public sealed class ComplianceModule : IModule
         services.AddScoped<IRequestHandler<GetRisksQuery, Result<IReadOnlyList<RiskDto>>>, GetRisksHandler>();
         services.AddScoped<IRequestHandler<CreateSodRuleCommand, Result<SodRuleDto>>, CreateSodRuleHandler>();
         services.AddScoped<IRequestHandler<GetSodRulesQuery, Result<IReadOnlyList<SodRuleDto>>>, GetSodRulesHandler>();
+        services.AddScoped<IRequestHandler<EvaluateSodConflictsQuery, Result<SodEvaluationDto>>, EvaluateSodConflictsHandler>();
+        services.AddScoped<IRequestHandler<RecordAuditLogCommand, Result<AuditLogDto>>, RecordAuditLogHandler>();
+        services.AddScoped<IRequestHandler<GetAuditLogsQuery, Result<IReadOnlyList<AuditLogDto>>>, GetAuditLogsHandler>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
@@ -82,6 +100,12 @@ public sealed class ComplianceModule : IModule
         group.MapGet("/sod-rules", async (ISender sender, CancellationToken ct) => (await sender.Send(new GetSodRulesQuery(), ct)).ToHttpResult())
             .RequirePermission(CompliancePermissions.SodEvaluate);
         group.MapPost("/sod-rules", async (CreateSodRuleCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/compliance/sod-rules/{d.Id}"))
+            .RequirePermission(CompliancePermissions.RisksWrite);
+        group.MapPost("/sod/evaluate", async (EvaluateSodConflictsQuery query, ISender sender, CancellationToken ct) => (await sender.Send(query, ct)).ToHttpResult())
+            .RequirePermission(CompliancePermissions.SodEvaluate);
+        group.MapGet("/audit-logs", async (string? module, string? search, ISender sender, CancellationToken ct) => (await sender.Send(new GetAuditLogsQuery(module, search), ct)).ToHttpResult())
+            .RequirePermission(CompliancePermissions.RisksRead);
+        group.MapPost("/audit-logs", async (RecordAuditLogCommand cmd, ISender sender, CancellationToken ct) => (await sender.Send(cmd, ct)).ToCreatedHttpResult(d => $"/api/v1/compliance/audit-logs/{d.Id}"))
             .RequirePermission(CompliancePermissions.RisksWrite);
     }
 }

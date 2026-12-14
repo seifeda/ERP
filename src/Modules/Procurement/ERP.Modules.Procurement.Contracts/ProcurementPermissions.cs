@@ -8,4 +8,6 @@ public static class ProcurementPermissions
     public const string OrdersWrite = "procurement.orders.write";
     public const string OrdersApprove = "procurement.orders.approve";
     public const string ReceiptsWrite = "procurement.receipts.write";
+    public const string InvoicesRead = "procurement.invoices.read";
+    public const string InvoicesWrite = "procurement.invoices.write";
 }

@@ -1,0 +1,134 @@
+@page "/manufacturing/mrp"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>MRP & Shop Floor — Ledger ERP</PageTitle>
+
+<PageHeader Title="MRP planning & shop-floor capture"
+            Description="Explode Bills of Materials against live Inventory balances to spot shortages, and record operator labor & machine hours." />
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Material Requirements Planning (MRP)">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Bill of materials" For="mrp-bom">
+          <select id="mrp-bom" class="erp-input" @bind="_selectedBomId">
+            <option value="">Select BOM...</option>
+            @foreach (var b in _boms) { <option value="@b.Id">@b.Code — @b.ProductLabel</option> }
+          </select>
+        </FormField>
+        <FormField Label="Demand quantity" For="mrp-qty">
+          <input id="mrp-qty" type="number" step="1" class="erp-input mono" @bind="_demandQty" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="play" Loading="_runningMrp" OnClick="RunMrpAsync">Run MRP explosion</Button>
+      </div>
+    </div>
+
+    @if (_mrpPlan is not null)
+    {
+      <div style="margin-bottom:var(--space-3); display:flex; align-items:center; gap:var(--space-2);">
+        <strong>@_mrpPlan.BomCode — @_mrpPlan.ProductLabel (Demand: @_mrpPlan.DemandQuantity.ToString("N2"))</strong>
+        <StatusBadge Tone="@(_mrpPlan.CanFulfillFromStock ? "success" : "warning")"
+                     Label="@(_mrpPlan.CanFulfillFromStock ? "Ready to build" : "Shortages detected")" />
+      </div>
+      <DataTable TItem="MrpComponentRequirementDto" Items="_mrpPlan.Requirements" Loading="false" EmptyTitle="No components" EmptyDescription="BOM has no component lines.">
+        <ChildContent>
+          <DataColumn TItem="MrpComponentRequirementDto" Title="Component">@context.ComponentLabel</DataColumn>
+          <DataColumn TItem="MrpComponentRequirementDto" Title="Required"><span class="mono">@context.RequiredQty.ToString("N2")</span></DataColumn>
+          <DataColumn TItem="MrpComponentRequirementDto" Title="On Hand"><span class="mono">@context.OnHandQty.ToString("N2")</span></DataColumn>
+          <DataColumn TItem="MrpComponentRequirementDto" Title="Shortage"><span class="mono">@context.ShortageQty.ToString("N2")</span></DataColumn>
+          <DataColumn TItem="MrpComponentRequirementDto" Title="Action">
+            <StatusBadge Tone="@(context.ShortageQty > 0m ? "danger" : "success")" Label="@context.RecommendedAction" />
+          </DataColumn>
+        </ChildContent>
+      </DataTable>
+    }
+  </Panel>
+
+  <Panel Title="Shop-floor labor & machine logs">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Production order" For="sf-mo">
+          <select id="sf-mo" class="erp-input" @bind="_selectedOrderId">
+            <option value="">Select production order...</option>
+            @foreach (var o in _orders) { <option value="@o.Id">@o.OrderNumber — @o.ProductLabel</option> }
+          </select>
+        </FormField>
+        <FormField Label="Operator" For="sf-op">
+          <input id="sf-op" class="erp-input" @bind="_operatorName" placeholder="Operator name" />
+        </FormField>
+        <FormField Label="Labor hours" For="sf-lh">
+          <input id="sf-lh" type="number" step="0.25" class="erp-input mono" @bind="_laborHours" />
+        </FormField>
+        <FormField Label="Machine hours" For="sf-mh">
+          <input id="sf-mh" type="number" step="0.25" class="erp-input mono" @bind="_machineHours" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="LogTimeAsync">Log shop-floor time</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="ShopFloorLogDto" Items="_logs" Loading="_loading" EmptyTitle="No shop-floor logs yet" EmptyDescription="Record operator labor and machine hours against production orders.">
+      <ChildContent>
+        <DataColumn TItem="ShopFloorLogDto" Title="Order #"><span class="mono">@context.OrderNumber</span></DataColumn>
+        <DataColumn TItem="ShopFloorLogDto" Title="Operator">@context.OperatorName</DataColumn>
+        <DataColumn TItem="ShopFloorLogDto" Title="Labor hrs"><span class="mono">@context.LaborHours.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="ShopFloorLogDto" Title="Machine hrs"><span class="mono">@context.MachineHours.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="ShopFloorLogDto" Title="Logged">@context.LoggedAt.ToString("yyyy-MM-dd HH:mm")</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<BomDto> _boms = [];
+  private List<ProductionOrderDto> _orders = [];
+  private List<ShopFloorLogDto>? _logs;
+  private MrpPlanDto? _mrpPlan;
+
+  private bool _loading = true, _runningMrp, _saving;
+  private string? _error;
+
+  private string _selectedBomId = string.Empty, _selectedOrderId = string.Empty, _operatorName = string.Empty;
+  private decimal _demandQty = 10m, _laborHours = 2m, _machineHours = 1.5m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var b = await Sender.Send(new GetBomsQuery()); if (b.IsSuccess) _boms = b.Value.ToList();
+    var o = await Sender.Send(new GetProductionOrdersQuery()); if (o.IsSuccess) _orders = o.Value.ToList();
+    var l = await Sender.Send(new GetShopFloorLogsQuery()); if (l.IsSuccess) _logs = l.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task RunMrpAsync()
+  {
+    if (!Guid.TryParse(_selectedBomId, out var bomId)) { _error = "Select a BOM first."; return; }
+    _runningMrp = true; _error = null;
+    var res = await Sender.Send(new RunMrpQuery(bomId, _demandQty));
+    if (res.IsSuccess) _mrpPlan = res.Value;
+    else _error = res.Error.Message;
+    _runningMrp = false;
+  }
+
+  private async Task LogTimeAsync()
+  {
+    if (!Guid.TryParse(_selectedOrderId, out var oid)) { _error = "Select a production order."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new LogShopFloorTimeCommand(oid, null, _operatorName, _laborHours, _machineHours));
+    if (res.IsSuccess) { Toasts.Success("Shop-floor time logged", res.Value.OrderNumber); _operatorName = string.Empty; await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

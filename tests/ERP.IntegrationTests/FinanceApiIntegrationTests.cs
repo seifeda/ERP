@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using ERP.Modules.Finance.Application.Accounts;
 using ERP.Modules.Finance.Application.Reports;
+using ERP.Modules.Inventory.Application.Stock;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Shouldly;
@@ -128,6 +129,24 @@ public sealed class FinanceApiIntegrationTests(ErpWebFactory factory) : IClassFi
 
         var confirmRes = await client.PostAsync($"/api/v1/sales/orders/{so!.Id}/confirm", null);
         confirmRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        // Shipping before directed pick wave is posted must be blocked
+        var blockedShip = await client.PostAsync($"/api/v1/sales/orders/{so.Id}/ship", null);
+        blockedShip.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        // Complete and post the auto-generated reservation pick wave
+        var waves = await client.GetFromJsonAsync<List<PickWaveSummaryDto>>("/api/v1/inventory/picking");
+        waves.ShouldNotBeNull();
+        var wave = waves.First(w => w.WarehouseId == wh.Id);
+        var waveDetails = await client.GetFromJsonAsync<PickWaveDetailsDto>($"/api/v1/inventory/picking/{wave.Id}");
+        waveDetails.ShouldNotBeNull();
+        foreach (var line in waveDetails.Lines)
+        {
+            var pickRes = await client.PutAsJsonAsync($"/api/v1/inventory/picking/lines/{line.Id}", new { PickedQuantity = line.SuggestedQuantity });
+            pickRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+        var postWaveRes = await client.PostAsync($"/api/v1/inventory/picking/{wave.Id}/post", null);
+        postWaveRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         var shipRes = await client.PostAsync($"/api/v1/sales/orders/{so.Id}/ship", null);
         shipRes.StatusCode.ShouldBe(HttpStatusCode.NoContent);

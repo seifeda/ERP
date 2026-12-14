@@ -8,6 +8,7 @@ public interface ISupplyChainDbContext
 {
     DbSet<Carrier> Carriers { get; }
     DbSet<Shipment> Shipments { get; }
+    DbSet<SupplierScorecard> SupplierScorecards { get; }
 
     void StageIntegrationEvent(IIntegrationEvent integrationEvent);
     Task<int> SaveChangesAsync(CancellationToken ct = default);

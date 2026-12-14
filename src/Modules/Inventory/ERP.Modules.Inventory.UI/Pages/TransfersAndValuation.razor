@@ -1,0 +1,151 @@
+@page "/inventory/transfers"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Transfers & Valuation — Ledger ERP</PageTitle>
+
+<PageHeader Title="Inter-warehouse transfers & valuation"
+            Description="Move stock between warehouses with in-transit tracking and compute Weighted-Average inventory valuation." />
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+  <Banner Tone="danger" Title="Action failed">@_error</Banner>
+}
+
+<div style="display:flex; flex-direction:column; gap:var(--space-5);">
+  <Panel Title="Inter-warehouse transfers">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Stock item" For="tr-item">
+          <select id="tr-item" class="erp-input" @bind="_itemId">
+            <option value="">Select stock item...</option>
+            @foreach (var i in _items) { <option value="@i.Id">@i.Sku — @i.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="From warehouse" For="tr-from">
+          <select id="tr-from" class="erp-input" @bind="_fromWhId">
+            <option value="">Select source...</option>
+            @foreach (var w in _warehouses) { <option value="@w.Id">@w.Code — @w.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="To warehouse" For="tr-to">
+          <select id="tr-to" class="erp-input" @bind="_toWhId">
+            <option value="">Select destination...</option>
+            @foreach (var w in _warehouses) { <option value="@w.Id">@w.Code — @w.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Quantity" For="tr-qty">
+          <input id="tr-qty" type="number" step="0.01" class="erp-input mono" @bind="_qty" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="plus" Loading="_saving" OnClick="CreateTransferAsync">Dispatch transfer</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="StockTransferDto" Items="_transfers" Loading="_loading" EmptyTitle="No stock transfers yet" EmptyDescription="Dispatch stock between warehouses to track in-transit inventory.">
+      <ChildContent>
+        <DataColumn TItem="StockTransferDto" Title="Transfer #"><span class="mono">@context.TransferNumber</span></DataColumn>
+        <DataColumn TItem="StockTransferDto" Title="Item"><span class="mono">@context.Sku</span> @context.ItemName</DataColumn>
+        <DataColumn TItem="StockTransferDto" Title="Route"><span class="mono">@context.FromWarehouseCode → @context.ToWarehouseCode</span></DataColumn>
+        <DataColumn TItem="StockTransferDto" Title="Qty"><span class="mono">@context.Quantity.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="StockTransferDto" Title="Status">
+          <StatusBadge Tone="@(context.Status == StockTransferStatus.Received ? "success" : "info")" Label="@context.Status.ToString()" />
+        </DataColumn>
+        <DataColumn TItem="StockTransferDto" Title="Action">
+          @if (context.Status == StockTransferStatus.InTransit)
+          {
+            <Button Variant="primary" Size="sm" OnClick="() => ReceiveAsync(context.Id)">Receive</Button>
+          }
+        </DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+
+  <Panel Title="Weighted-average inventory valuation">
+    <div class="erp-form" style="margin-bottom:var(--space-4);">
+      <FieldGrid>
+        <FormField Label="Item" For="val-item">
+          <select id="val-item" class="erp-input" @bind="_costItemId">
+            <option value="">Select stock item...</option>
+            @foreach (var i in _items) { <option value="@i.Id">@i.Sku — @i.Name</option> }
+          </select>
+        </FormField>
+        <FormField Label="Receipt qty" For="val-qty">
+          <input id="val-qty" type="number" step="0.01" class="erp-input mono" @bind="_costQty" />
+        </FormField>
+        <FormField Label="Unit cost" For="val-cost">
+          <input id="val-cost" type="number" step="0.01" class="erp-input mono" @bind="_unitCost" />
+        </FormField>
+      </FieldGrid>
+      <div>
+        <Button Variant="primary" IconName="check" Loading="_saving" OnClick="RecordCostAsync">Update weighted-avg cost</Button>
+      </div>
+    </div>
+
+    <DataTable TItem="InventoryValuationDto" Items="_valuations" Loading="_loading" EmptyTitle="No items to value" EmptyDescription="Record item receipt costs to compute Weighted-Average valuation.">
+      <ChildContent>
+        <DataColumn TItem="InventoryValuationDto" Title="SKU"><span class="mono">@context.Sku</span></DataColumn>
+        <DataColumn TItem="InventoryValuationDto" Title="Name">@context.Name</DataColumn>
+        <DataColumn TItem="InventoryValuationDto" Title="On Hand"><span class="mono">@context.OnHandQuantity.ToString("N2")</span></DataColumn>
+        <DataColumn TItem="InventoryValuationDto" Title="Weighted Avg Cost"><span class="mono">@context.Currency @context.WeightedAvgUnitCost.ToString("N4")</span></DataColumn>
+        <DataColumn TItem="InventoryValuationDto" Title="Total Value"><span class="mono">@context.Currency @context.TotalValue.ToString("N2")</span></DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+</div>
+
+@code {
+  private List<StockTransferDto>? _transfers;
+  private List<InventoryValuationDto>? _valuations;
+  private List<StockItemDto> _items = [];
+  private List<WarehouseDto> _warehouses = [];
+  private bool _loading = true, _saving;
+  private string? _error;
+
+  private string _itemId = string.Empty, _fromWhId = string.Empty, _toWhId = string.Empty, _costItemId = string.Empty;
+  private decimal _qty = 5m, _costQty = 10m, _unitCost = 20m;
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var t = await Sender.Send(new GetStockTransfersQuery()); if (t.IsSuccess) _transfers = t.Value.ToList();
+    var v = await Sender.Send(new GetInventoryValuationQuery()); if (v.IsSuccess) _valuations = v.Value.ToList();
+    var i = await Sender.Send(new GetStockOverviewQuery()); if (i.IsSuccess) _items = i.Value.ToList();
+    var w = await Sender.Send(new GetWarehousesQuery()); if (w.IsSuccess) _warehouses = w.Value.ToList();
+    _loading = false;
+  }
+
+  private async Task CreateTransferAsync()
+  {
+    if (!Guid.TryParse(_itemId, out var iid) || !Guid.TryParse(_fromWhId, out var fw) || !Guid.TryParse(_toWhId, out var tw))
+    { _error = "Select item, source warehouse, and destination warehouse."; return; }
+
+    _saving = true; _error = null;
+    var res = await Sender.Send(new CreateStockTransferCommand(iid, fw, tw, _qty));
+    if (res.IsSuccess) { Toasts.Success("Transfer dispatched", res.Value.TransferNumber); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+
+  private async Task ReceiveAsync(Guid id)
+  {
+    _error = null;
+    var res = await Sender.Send(new ReceiveStockTransferCommand(id));
+    if (res.IsSuccess) { Toasts.Success("Transfer received"); await LoadAsync(); }
+    else _error = res.Error.Message;
+  }
+
+  private async Task RecordCostAsync()
+  {
+    if (!Guid.TryParse(_costItemId, out var iid)) { _error = "Select an item."; return; }
+    _saving = true; _error = null;
+    var res = await Sender.Send(new RecordItemCostCommand(iid, _costQty, _unitCost));
+    if (res.IsSuccess) { Toasts.Success("Cost updated", $"{res.Value.Sku}: {res.Value.WeightedAvgUnitCost:N2}"); await LoadAsync(); }
+    else _error = res.Error.Message;
+    _saving = false;
+  }
+}

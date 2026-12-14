@@ -14,8 +14,10 @@ public sealed class WorkflowDefinition : AggregateRoot, IAuditable
 
     public static Result<WorkflowDefinition> Create(Guid tenantId, string name, string triggerEvent, string actionSummary)
     {
-        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(triggerEvent))
-            return Error.Validation("platform.workflow.invalid", "Workflow name and trigger event are required.");
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(triggerEvent) || string.IsNullOrWhiteSpace(actionSummary))
+            return Error.Validation("platform.workflow.invalid", "Workflow name, trigger event, and task title are required.");
+        if (name.Trim().Length > 150 || triggerEvent.Trim().Length > 150 || actionSummary.Trim().Length > 300)
+            return Error.Validation("platform.workflow.too_long", "Workflow name, event topic, or task title exceeds its maximum length.");
 
         var w = new WorkflowDefinition
         {
@@ -50,5 +52,41 @@ public sealed class WebhookSubscription : AggregateRoot, IAuditable
         };
         sub.AssignTenant(tenantId);
         return sub;
+    }
+}
+
+public enum WorkflowExecutionStatus { Open, Completed }
+
+public sealed class WorkflowExecution : AggregateRoot, IAuditable
+{
+    private WorkflowExecution() { }
+    public Guid WorkflowId { get; private set; }
+    public Guid SourceEventId { get; private set; }
+    public string SourceEvent { get; private set; } = string.Empty;
+    public string TaskTitle { get; private set; } = string.Empty;
+    public WorkflowExecutionStatus Status { get; private set; }
+    public DateTimeOffset? CompletedAt { get; private set; }
+
+    public static WorkflowExecution Create(Guid tenantId, Guid workflowId, Guid sourceEventId, string sourceEvent, string taskTitle)
+    {
+        var execution = new WorkflowExecution
+        {
+            WorkflowId = workflowId,
+            SourceEventId = sourceEventId,
+            SourceEvent = sourceEvent,
+            TaskTitle = taskTitle,
+            Status = WorkflowExecutionStatus.Open
+        };
+        execution.AssignTenant(tenantId);
+        return execution;
+    }
+
+    public Result Complete(DateTimeOffset completedAt)
+    {
+        if (Status == WorkflowExecutionStatus.Completed)
+            return Error.Conflict("platform.workflow_execution.already_completed", "Workflow task is already completed.");
+        Status = WorkflowExecutionStatus.Completed;
+        CompletedAt = completedAt;
+        return Result.Success();
     }
 }

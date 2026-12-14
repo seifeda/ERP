@@ -64,4 +64,52 @@ public sealed class FixedAsset : AggregateRoot, IAuditable
         AccumulatedDepreciation += charge;
         return charge;
     }
+
+    public Result<decimal> Dispose(decimal proceeds)
+    {
+        if (Status == AssetStatus.Disposed)
+            return Error.Conflict("assets.asset.already_disposed", "Asset is already disposed.");
+        if (proceeds < 0m)
+            return Error.Validation("assets.asset.proceeds_invalid", "Disposal proceeds cannot be negative.");
+
+        var gainOrLoss = decimal.Round(proceeds - NetBookValue, 2, MidpointRounding.AwayFromZero);
+        Status = AssetStatus.Disposed;
+        return gainOrLoss;
+    }
+}
+
+public enum MaintenanceStatus { Scheduled = 1, Completed = 2 }
+
+public sealed class MaintenanceWorkOrder : AggregateRoot, IAuditable
+{
+    private MaintenanceWorkOrder() { }
+
+    public string WorkOrderNumber { get; private set; } = string.Empty;
+    public Guid AssetId { get; private set; }
+    public string Description { get; private set; } = string.Empty;
+    public DateOnly ScheduledDate { get; private set; }
+    public decimal EstimatedCost { get; private set; }
+    public MaintenanceStatus Status { get; private set; } = MaintenanceStatus.Scheduled;
+
+    public static Result<MaintenanceWorkOrder> Create(Guid tenantId, string number, Guid assetId, string description, DateOnly scheduledDate, decimal estimatedCost)
+    {
+        if (assetId == Guid.Empty || string.IsNullOrWhiteSpace(description))
+            return Error.Validation("assets.maint.invalid", "Asset and description are required.");
+        if (estimatedCost < 0m)
+            return Error.Validation("assets.maint.cost_invalid", "Estimated cost cannot be negative.");
+
+        var entity = new MaintenanceWorkOrder
+        {
+            WorkOrderNumber = number.Trim(),
+            AssetId = assetId,
+            Description = description.Trim(),
+            ScheduledDate = scheduledDate,
+            EstimatedCost = decimal.Round(estimatedCost, 2, MidpointRounding.AwayFromZero),
+            Status = MaintenanceStatus.Scheduled
+        };
+        entity.AssignTenant(tenantId);
+        return entity;
+    }
+
+    public void Complete() => Status = MaintenanceStatus.Completed;
 }

@@ -45,6 +45,7 @@
       <DataColumn TItem="FiscalPeriodDto" Title="Action">
         @if (!context.IsClosed)
         {
+          <Button Variant="ghost" Size="sm" IconName="check" OnClick="() => OpenChecklistAsync(context)">Checklist</Button>
           <Button Variant="secondary" Size="sm" IconName="lock" OnClick="() => _pendingClose = context">Close period</Button>
         }
         else
@@ -56,9 +57,29 @@
   </DataTable>
 </Panel>
 
+@if (_checklistPeriod is not null)
+{
+  <Panel Title="@($"Close checklist — {_checklistPeriod.Year}-{_checklistPeriod.Month:D2}")">
+    <p class="text-muted">Confirm each task before closing the accounting period. Reopening the period resets these checks.</p>
+    <div style="display:grid;gap:var(--space-2)">
+      @foreach (var item in _checklistItems)
+      {
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);border-bottom:1px solid var(--border-subtle);padding:var(--space-2) 0">
+          <div><StatusBadge Tone="@(item.IsComplete ? "success" : "warning")" Label="@(item.IsComplete ? "Complete" : "Pending")" /> <span>@item.Title</span></div>
+          @if (!item.IsComplete)
+          {
+            <Button Variant="secondary" Size="sm" IconName="check" Disabled="_busy" OnClick="() => CompleteChecklistItemAsync(item.Id)">Mark complete</Button>
+          }
+          else { <small class="text-muted">@item.CompletedBy · @item.CompletedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</small> }
+        </div>
+      }
+    </div>
+  </Panel>
+}
+
 <ConfirmDialog Open="@(_pendingClose is not null)"
                Title="@($"Close period {_pendingClose?.Year}-{_pendingClose?.Month:D2}?")"
-               Message="Closing a period prevents any further journal postings for dates in that month until reopened."
+               Message="All five close checklist items must be complete. Closing prevents any further journal postings for dates in that month until reopened."
                ConfirmLabel="Close period"
                Destructive="true"
                Busy="_busy"
@@ -68,6 +89,8 @@
 @code {
   private List<FiscalPeriodDto>? _periods;
   private FiscalPeriodDto? _pendingClose;
+  private FiscalPeriodDto? _checklistPeriod;
+  private List<PeriodCloseChecklistItemDto> _checklistItems = [];
   private bool _loading = true;
   private bool _busy;
   private string? _error;
@@ -115,6 +138,28 @@
     {
       _error = res.Error.Message;
     }
+  }
+
+  private async Task OpenChecklistAsync(FiscalPeriodDto period)
+  {
+    _error = null;
+    var result = await Sender.Send(new GetPeriodCloseChecklistQuery(period.Id));
+    if (result.IsSuccess) { _checklistPeriod = period; _checklistItems = result.Value.ToList(); }
+    else _error = result.Error.Message;
+  }
+
+  private async Task CompleteChecklistItemAsync(Guid itemId)
+  {
+    _busy = true;
+    _error = null;
+    var result = await Sender.Send(new CompletePeriodCloseChecklistItemCommand(itemId));
+    if (result.IsSuccess)
+    {
+      Toasts.Success("Checklist item completed");
+      if (_checklistPeriod is not null) await OpenChecklistAsync(_checklistPeriod);
+    }
+    else _error = result.Error.Message;
+    _busy = false;
   }
 
   private async Task ConfirmCloseAsync()

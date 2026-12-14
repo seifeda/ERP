@@ -1,9 +1,11 @@
 using ERP.Modules.Finance.Application.Abstractions;
 using ERP.Modules.Finance.Contracts.Events;
 using ERP.Modules.Finance.Domain.Journals;
+using ERP.Modules.Identity.Contracts;
 using ERP.SharedKernel.Abstractions;
 using ERP.SharedKernel.Messaging;
 using ERP.SharedKernel.Results;
+using ERP.SharedKernel.Security;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -157,7 +159,8 @@ public sealed class PostJournalEntryHandler(
     IFinanceDbContext db,
     ITenantContext tenantContext,
     ICurrentUser currentUser,
-    IDateTimeProvider clock) : IRequestHandler<PostJournalEntryCommand, Result>
+    IDateTimeProvider clock,
+    ITenantAccessContract tenantAccess) : IRequestHandler<PostJournalEntryCommand, Result>
 {
     public async Task<Result> Handle(PostJournalEntryCommand request, CancellationToken ct)
     {
@@ -168,6 +171,17 @@ public sealed class PostJournalEntryHandler(
         if (entry is null)
         {
             return Error.NotFound("finance.journal.not_found", "Journal entry was not found.");
+        }
+
+        var makerCheckerEnabled = await tenantAccess.IsMakerCheckerEnabledAsync(tenantContext.TenantId, ct);
+        var dualControl = MakerCheckerPolicy.EnsureDualControl(
+            makerCheckerEnabled,
+            entry.CreatedBy,
+            currentUser.UserId,
+            "posting");
+        if (dualControl.IsFailure)
+        {
+            return dualControl;
         }
 
         var period = await db.FiscalPeriods

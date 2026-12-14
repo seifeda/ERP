@@ -1,0 +1,145 @@
+@page "/inventory/cycle-counts"
+@rendermode InteractiveServer
+@inject ISender Sender
+@inject ToastService Toasts
+
+<PageTitle>Cycle counts — Ledger ERP</PageTitle>
+<PageHeader Title="Cycle counts" Description="Snapshot a warehouse, record physical counts, and post variances to stock.">
+  <Actions>
+    <select class="erp-select" @bind="_warehouseId"><option value="@Guid.Empty">Select warehouse...</option>@foreach (var warehouse in _warehouses) { <option value="@warehouse.Id">@warehouse.Code — @warehouse.Name</option> }</select>
+    <Button Variant="primary" IconName="plus" Disabled="@(_warehouseId == Guid.Empty || _busy)" Loading="_busy" OnClick="CreateAsync">Start count</Button>
+  </Actions>
+</PageHeader>
+
+@if (!string.IsNullOrWhiteSpace(_error)) { <Banner Tone="danger" Title="Cycle count action failed">@_error</Banner> }
+
+<Panel Title="Count sessions" NoPadding="true">
+  <DataTable TItem="CycleCountSummaryDto" Items="_counts" Loading="_loading" EmptyTitle="No cycle counts" EmptyDescription="Start a count to capture the current on-hand quantities for a warehouse.">
+    <ChildContent>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Count #"><span class="mono">@context.Number</span></DataColumn>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Warehouse">@context.WarehouseCode</DataColumn>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Started"><span class="tabular-nums">@context.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span></DataColumn>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Progress">@context.CountedLineCount / @context.LineCount</DataColumn>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Variance" Numeric="true"><Amount Value="@context.VarianceQuantity" /></DataColumn>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Status"><StatusBadge Tone="@(context.Status == CycleCountStatus.Posted ? "success" : "warning")" Label="@context.Status.ToString()" /></DataColumn>
+      <DataColumn TItem="CycleCountSummaryDto" Title="Action"><Button Variant="secondary" Size="sm" OnClick="() => OpenCountAsync(context.Id)">Open count</Button></DataColumn>
+    </ChildContent>
+  </DataTable>
+</Panel>
+
+@if (_selected is not null)
+{
+  <Panel Title="@($"Count details — {_selected.Summary.Number}")">
+    <p class="text-muted">Snapshot quantity must still match current stock when you post. If stock moves during counting, recount and try again.</p>
+    @if (_selected.Summary.Status == CycleCountStatus.Open)
+    {
+      <div style="display:flex;justify-content:flex-end;gap:var(--space-2);margin-bottom:var(--space-3)">
+        <Button Variant="secondary" IconName="refresh" Disabled="_busy" OnClick="RefreshAsync">Refresh snapshot (clears counts)</Button>
+        <Button Variant="primary" IconName="check" Disabled="@(_busy || _selected.Summary.CountedLineCount != _selected.Summary.LineCount)" Loading="_busy" OnClick="PostAsync">Post stock variances</Button>
+      </div>
+    }
+    <DataTable TItem="CycleCountLineDto" Items="_selected.Lines" EmptyTitle="No stock to count" EmptyDescription="There were no balance rows in this warehouse when the count started.">
+      <ChildContent>
+        <DataColumn TItem="CycleCountLineDto" Title="SKU"><span class="mono">@context.Sku</span></DataColumn>
+        <DataColumn TItem="CycleCountLineDto" Title="Item">@context.ItemName</DataColumn>
+        <DataColumn TItem="CycleCountLineDto" Title="Bin / lot"><span class="mono">@context.BinCode / @(context.LotNumber ?? "—")</span></DataColumn>
+        <DataColumn TItem="CycleCountLineDto" Title="Expected" Numeric="true"><Amount Value="@context.ExpectedQuantity" /></DataColumn>
+        <DataColumn TItem="CycleCountLineDto" Title="Counted">
+          @if (_selected.Summary.Status == CycleCountStatus.Open)
+          {
+            @if (context.IsSerialTracked)
+            {
+              <div style="min-width:260px">
+                <textarea class="erp-input mono" rows="3" value="@SerialInput(context)" @oninput="e => UpdateSerialInput(context.Id, e)" placeholder="Scan or enter one serial per line"></textarea>
+                <small class="text-muted">Expected serial units: @context.ExpectedSerialNumbers.Count · Scanned: @context.CountedSerialNumbers.Count</small>
+                <Button Variant="secondary" Size="sm" Disabled="_busy" OnClick="() => SaveSerialCountAsync(context)">Save serial count</Button>
+              </div>
+            }
+            else
+            {
+              <input type="number" min="0" step="0.0001" class="erp-input tabular-nums" style="max-width:140px" value="@CountValue(context.CountedQuantity)" @onchange="e => RecordCountAsync(context.Id, e)" />
+            }
+          }
+          else if (context.IsSerialTracked) { <span class="tabular-nums">@context.CountedSerialNumbers.Count serials</span> }
+          else { <span class="tabular-nums">@(context.CountedQuantity?.ToString("N4") ?? "—")</span> }
+        </DataColumn>
+        <DataColumn TItem="CycleCountLineDto" Title="Variance" Numeric="true">@(context.VarianceQuantity?.ToString("N4") ?? "—")</DataColumn>
+      </ChildContent>
+    </DataTable>
+  </Panel>
+}
+
+@code {
+  private List<WarehouseDto> _warehouses = [];
+  private List<CycleCountSummaryDto>? _counts;
+  private CycleCountDetailsDto? _selected;
+  private Guid _warehouseId;
+  private bool _loading = true;
+  private bool _busy;
+  private string? _error;
+  private readonly Dictionary<Guid, string> _serialInputs = [];
+
+  protected override async Task OnInitializedAsync() => await LoadAsync();
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    var warehouses = await Sender.Send(new GetWarehousesQuery()); if (warehouses.IsSuccess) _warehouses = warehouses.Value.ToList();
+    var counts = await Sender.Send(new GetCycleCountsQuery()); if (counts.IsSuccess) _counts = counts.Value.ToList();
+    _loading = false;
+  }
+  private async Task CreateAsync()
+  {
+    _busy = true; _error = null;
+    var result = await Sender.Send(new CreateCycleCountCommand(_warehouseId));
+    if (result.IsSuccess) { Toasts.Success("Cycle count started", result.Value.Number); await LoadAsync(); await OpenCountAsync(result.Value.Id); }
+    else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task OpenCountAsync(Guid id)
+  {
+    var result = await Sender.Send(new GetCycleCountDetailsQuery(id));
+    if (result.IsSuccess)
+    {
+      _selected = result.Value;
+      foreach (var line in _selected.Lines.Where(x => x.IsSerialTracked))
+        _serialInputs[line.Id] = string.Join(Environment.NewLine, line.CountedSerialNumbers);
+    }
+    else _error = result.Error.Message;
+  }
+  private async Task RecordCountAsync(Guid lineId, ChangeEventArgs args)
+  {
+    if (!decimal.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity)) return;
+    _error = null;
+    var result = await Sender.Send(new RecordCycleCountLineCommand(lineId, quantity));
+    if (result.IsSuccess && _selected is not null) { await OpenCountAsync(_selected.Summary.Id); await LoadAsync(); }
+    else if (result.IsFailure) _error = result.Error.Message;
+  }
+  private string SerialInput(CycleCountLineDto line) => _serialInputs.GetValueOrDefault(line.Id, string.Join(Environment.NewLine, line.CountedSerialNumbers));
+  private void UpdateSerialInput(Guid lineId, ChangeEventArgs args) => _serialInputs[lineId] = args.Value?.ToString() ?? string.Empty;
+  private async Task SaveSerialCountAsync(CycleCountLineDto line)
+  {
+    var serials = SerialInput(line).Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var result = await Sender.Send(new RecordCycleCountLineCommand(line.Id, null, serials));
+    if (result.IsSuccess && _selected is not null) { Toasts.Success("Serial count saved", $"{serials.Length} serials recorded for {line.Sku}"); await OpenCountAsync(_selected.Summary.Id); await LoadAsync(); }
+    else if (result.IsFailure) _error = result.Error.Message;
+  }
+  private async Task PostAsync()
+  {
+    if (_selected is null) return;
+    _busy = true; _error = null;
+    var result = await Sender.Send(new PostCycleCountCommand(_selected.Summary.Id));
+    if (result.IsSuccess) { Toasts.Success("Cycle count posted"); await LoadAsync(); await OpenCountAsync(_selected.Summary.Id); }
+    else _error = result.Error.Message;
+    _busy = false;
+  }
+  private async Task RefreshAsync()
+  {
+    if (_selected is null) return;
+    _busy = true; _error = null;
+    var result = await Sender.Send(new RefreshCycleCountCommand(_selected.Summary.Id));
+    if (result.IsSuccess) { Toasts.Success("Snapshot refreshed", "All counted quantities were cleared; recount the warehouse before posting."); await LoadAsync(); await OpenCountAsync(_selected.Summary.Id); }
+    else _error = result.Error.Message;
+    _busy = false;
+  }
+  private static string CountValue(decimal? value) => value?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty;
+}

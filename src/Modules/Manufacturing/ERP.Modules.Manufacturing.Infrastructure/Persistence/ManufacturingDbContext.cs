@@ -17,6 +17,7 @@ public sealed class ManufacturingDbContext(
     public DbSet<WorkCenter> WorkCenters => Set<WorkCenter>();
     public DbSet<Bom> Boms => Set<Bom>();
     public DbSet<ProductionOrder> ProductionOrders => Set<ProductionOrder>();
+    public DbSet<ShopFloorLog> ShopFloorLogs => Set<ShopFloorLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -60,6 +61,17 @@ public sealed class ManufacturingDbContext(
             b.Property(x => x.CompletedQty).HasPrecision(19, 4);
             b.Property(x => x.ScrapQty).HasPrecision(19, 4);
             b.HasIndex(x => new { x.TenantId, x.OrderNumber }).IsUnique();
+        });
+
+        modelBuilder.Entity<ShopFloorLog>(b =>
+        {
+            b.ToTable("shop_floor_logs");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.OperatorName).HasMaxLength(150).IsRequired();
+            b.Property(x => x.LaborHours).HasPrecision(10, 2);
+            b.Property(x => x.MachineHours).HasPrecision(10, 2);
+            b.Property(x => x.Notes).HasMaxLength(400);
+            b.HasIndex(x => new { x.TenantId, x.ProductionOrderId });
         });
     }
 }
